@@ -86,7 +86,7 @@ interface FeedArticleDao {
 
     @Query(
         "SELECT * FROM Article WHERE (imageUrl IS NULL OR imageUrl = '') " +
-            "AND link IS NOT NULL AND link != '' ORDER BY pubDate DESC LIMIT :limit"
+            "AND link IS NOT NULL AND link != '' ORDER BY pubDateV2 DESC LIMIT :limit"
     )
     suspend fun loadArticlesMissingImages(limit: Int): List<Article>
 
