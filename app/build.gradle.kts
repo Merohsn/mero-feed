@@ -34,7 +34,7 @@ android {
         applicationId = "app.mero.feed"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2002
+        versionCode = 2003
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
