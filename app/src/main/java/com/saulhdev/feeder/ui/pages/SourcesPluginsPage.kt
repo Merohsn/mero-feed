@@ -335,7 +335,7 @@ fun SourcesPluginsPage(
                     onClick = {
                         importing = true
                         coroutineScope.launch {
-                            val added = context.contentResolver.applyFeedImport(plan)
+                            val added = applyFeedImport(plan)
                             toastMaker.makeToast(
                                 context.getString(R.string.import_added_feeds, added)
                             )
