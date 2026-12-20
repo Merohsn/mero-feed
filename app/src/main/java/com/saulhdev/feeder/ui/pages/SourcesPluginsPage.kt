@@ -5,29 +5,40 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import com.saulhdev.feeder.R
+import com.saulhdev.feeder.manager.models.ImportPlan
+import com.saulhdev.feeder.manager.models.applyFeedImport
 import com.saulhdev.feeder.manager.models.exportBookmarks
 import com.saulhdev.feeder.manager.models.exportOpml
 import com.saulhdev.feeder.manager.models.importBookmarks
-import com.saulhdev.feeder.manager.models.importOpml
+import com.saulhdev.feeder.manager.models.readFeedImportPlan
 import com.saulhdev.feeder.ui.components.OverflowMenu
 import com.saulhdev.feeder.ui.components.SegmentedTabButton
 import com.saulhdev.feeder.ui.components.ViewWithActionBar
@@ -36,12 +47,15 @@ import com.saulhdev.feeder.ui.icons.phosphor.BookBookmark
 import com.saulhdev.feeder.ui.icons.phosphor.Bookmarks
 import com.saulhdev.feeder.ui.icons.phosphor.CloudArrowDown
 import com.saulhdev.feeder.ui.icons.phosphor.CloudArrowUp
+import com.saulhdev.feeder.ui.icons.phosphor.ListDashes
 import com.saulhdev.feeder.ui.icons.phosphor.PuzzlePiece
 import com.saulhdev.feeder.ui.icons.phosphor.RssSimple
 import com.saulhdev.feeder.utils.ApplicationCoroutineScope
 import com.saulhdev.feeder.utils.FILE_DATETIME_FORMAT
+import com.saulhdev.feeder.utils.extensions.ToastMaker
 import com.saulhdev.feeder.utils.extensions.koinNeoViewModel
 import com.saulhdev.feeder.viewmodels.SourcesPluginsViewModel
+import android.util.Log
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.format
@@ -62,6 +76,9 @@ fun SourcesPluginsPage(
             .toLocalDateTime(TimeZone.currentSystemDefault())
             .format(FILE_DATETIME_FORMAT)
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val toastMaker: ToastMaker by inject(ToastMaker::class.java)
+    var pendingImport by remember { mutableStateOf<ImportPlan?>(null) }
+    var importing by remember { mutableStateOf(false) }
 
     val opmlExporter =
         rememberLauncherForActivityResult(
@@ -77,11 +94,17 @@ fun SourcesPluginsPage(
             }
         }
 
-    val opmlImporter =
+    val feedImporter =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
                 coroutineScope.launch {
-                    context.contentResolver.importOpml(uri)
+                    pendingImport =
+                        runCatching { context.contentResolver.readFeedImportPlan(uri) }
+                            .getOrElse { error ->
+                                Log.e("FeedImport", "Could not read the picked file", error)
+                                toastMaker.makeToast(R.string.failed_to_import_OPML)
+                                null
+                            }
                 }
             }
         }
@@ -132,16 +155,30 @@ fun SourcesPluginsPage(
                     },
                     onClick = {
                         hideMenu()
-                        opmlImporter.launch(
+                        feedImporter.launch(
                             arrayOf(
-                                "text/plain",
                                 "text/xml",
                                 "text/opml",
+                                "application/xml",
+                                "text/plain",
                                 "*/*",
                             )
                         )
                     },
                     text = { Text(text = stringResource(id = R.string.sources_import_opml)) },
+                )
+                DropdownMenuItem(
+                    leadingIcon = {
+                        Icon(
+                            Phosphor.ListDashes,
+                            contentDescription = stringResource(id = R.string.sources_import_text),
+                        )
+                    },
+                    onClick = {
+                        hideMenu()
+                        feedImporter.launch(arrayOf("text/plain", "*/*"))
+                    },
+                    text = { Text(text = stringResource(id = R.string.sources_import_text)) },
                 )
                 DropdownMenuItem(
                     leadingIcon = {
@@ -238,5 +275,83 @@ fun SourcesPluginsPage(
                 }
             }
         }
+    }
+
+    pendingImport?.let { plan ->
+        AlertDialog(
+            onDismissRequest = { if (!importing) pendingImport = null },
+            title = { Text(text = stringResource(id = R.string.import_preview_title)) },
+            text = {
+                Column {
+                    Text(
+                        text = stringResource(R.string.import_preview_new, plan.newCount),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    if (plan.duplicates > 0) {
+                        Text(
+                            text =
+                                stringResource(R.string.import_preview_dup, plan.duplicates),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (plan.invalid > 0) {
+                        Text(
+                            text =
+                                stringResource(R.string.import_preview_invalid, plan.invalid),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (plan.newCount > 0) {
+                        Column(
+                            modifier =
+                                Modifier.padding(top = 12.dp)
+                                    .heightIn(max = 240.dp)
+                                    .verticalScroll(rememberScrollState())
+                        ) {
+                            plan.candidates.forEach { candidate ->
+                                Text(
+                                    text = candidate.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = candidate.url.host ?: candidate.url.toString(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = plan.newCount > 0 && !importing,
+                    onClick = {
+                        importing = true
+                        coroutineScope.launch {
+                            val added = context.contentResolver.applyFeedImport(plan)
+                            toastMaker.makeToast(
+                                context.getString(R.string.import_added_feeds, added)
+                            )
+                            importing = false
+                            pendingImport = null
+                        }
+                    },
+                ) {
+                    Text(text = stringResource(R.string.import_preview_add, plan.newCount))
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !importing, onClick = { pendingImport = null }) {
+                    Text(text = stringResource(id = android.R.string.cancel))
+                }
+            },
+        )
     }
 }

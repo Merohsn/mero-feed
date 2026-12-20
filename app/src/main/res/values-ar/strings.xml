@@ -92,6 +92,13 @@
     <string name="sources_export_opml">تصدير الموجزات إلى OPML</string>
     <string name="failed_to_export_OPML">فشل تصدير OPML</string>
     <string name="failed_to_import_OPML">فشل استيراد OPML</string>
+    <string name="sources_import_text">استيراد الموجزات من ملف نصي</string>
+    <string name="import_preview_title">إضافة هذه الموجزات؟</string>
+    <string name="import_preview_new">%1$d موجز جديد</string>
+    <string name="import_preview_dup">%1$d موجود بالفعل</string>
+    <string name="import_preview_invalid">%1$d سطر تم تجاهله</string>
+    <string name="import_preview_add">إضافة %1$d</string>
+    <string name="import_added_feeds">تمت إضافة %1$d موجز</string>
     <string name="share">مشاركة</string>
     <string name="delete_feed">حذف الموجز</string>
     <string name="bookmark">إشارة مرجعية</string>

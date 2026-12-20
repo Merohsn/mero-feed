@@ -28,6 +28,17 @@ class OPMLParser(private val opmlToDb: ParserToDatabase<Feed>) : ContentHandler 
 
     @Throws(IOException::class, SAXException::class)
     suspend fun parseInputStream(inputStream: InputStream) = withContext(Dispatchers.IO) {
+        for (feed in parseFeeds(inputStream)) {
+            opmlToDb.saveItem(feed)
+        }
+    }
+
+    /**
+     * Parses without writing anything, so the app can show what an import would add
+     * before the user agrees to it.
+     */
+    @Throws(IOException::class, SAXException::class)
+    suspend fun parseFeeds(inputStream: InputStream): List<Feed> = withContext(Dispatchers.IO) {
         feeds = mutableListOf()
         tagStack.clear()
         isFeedTag = false
@@ -35,9 +46,7 @@ class OPMLParser(private val opmlToDb: ParserToDatabase<Feed>) : ContentHandler 
 
         parser.parse(InputSource(inputStream))
 
-        for (feed in feeds) {
-            opmlToDb.saveItem(feed)
-        }
+        feeds.toList()
     }
 
     override fun endElement(uri: String?, localName: String?, qName: String?) {

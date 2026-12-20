@@ -1,0 +1,206 @@
+/*
+ * This file is part of Mero Feed, a fork of Neo Feed.
+ * Copyright (c) 2026   Mero Feed contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package com.saulhdev.feeder.manager.models
+
+import android.content.ContentResolver
+import android.net.Uri
+import android.util.Log
+import com.saulhdev.feeder.data.db.dao.FeedSourceDao
+import com.saulhdev.feeder.data.db.models.Feed
+import com.saulhdev.feeder.data.repository.SourcesRepository
+import com.saulhdev.feeder.utils.sloppyLinkToStrictURL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.koin.java.KoinJavaComponent.inject
+import java.io.ByteArrayOutputStream
+import java.net.URL
+
+private const val TAG = "FeedImport"
+private const val MAX_IMPORT_BYTES = 2 * 1024 * 1024
+
+/** One feed the picked file offers, before the user has said yes to it. */
+data class ImportCandidate(
+    val title: String,
+    val url: URL,
+    val tag: String = "",
+)
+
+/** What a picked file would add, counted without touching the database. */
+data class ImportPlan(
+    val candidates: List<ImportCandidate>,
+    val duplicates: Int,
+    val invalid: Int,
+) {
+    val newCount: Int get() = candidates.size
+}
+
+private data class Parsed(val candidates: List<ImportCandidate>, val invalid: Int)
+
+/**
+ * Reads a picked file and works out what it would add. Writes nothing: the
+ * caller shows the plan and adds it only if the user agrees.
+ *
+ * The file can be an OPML export or a plain text list, one feed per line. A
+ * line can be a bare URL, "Title | URL", "URL | Title", or "URL Title". Blank
+ * lines and lines starting with # or // are ignored. Feeds already in the app,
+ * and repeats inside the file itself, are counted as duplicates so they are
+ * never added twice.
+ */
+suspend fun ContentResolver.readFeedImportPlan(uri: Uri): ImportPlan =
+    withContext(Dispatchers.IO) {
+        val dao: FeedSourceDao by inject(FeedSourceDao::class.java)
+        val text = readCappedText(uri)
+        val parsed = if (looksLikeOpml(text)) parseOpml(text) else parseTextLines(text)
+        val known = dao.loadAllFeeds().mapTo(HashSet()) { normalize(it.url) }
+        val fresh = ArrayList<ImportCandidate>(parsed.candidates.size)
+        var duplicates = 0
+        for (candidate in parsed.candidates) {
+            if (known.add(normalize(candidate.url))) fresh.add(candidate) else duplicates++
+        }
+        Log.d(TAG, "plan: ${fresh.size} new, $duplicates duplicates, ${parsed.invalid} skipped")
+        ImportPlan(fresh, duplicates, parsed.invalid)
+    }
+
+/** Adds the feeds the user approved, syncing each one as it lands. */
+suspend fun applyFeedImport(plan: ImportPlan): Int =
+    withContext(Dispatchers.IO) {
+        val repository: SourcesRepository by inject(SourcesRepository::class.java)
+        var added = 0
+        for (candidate in plan.candidates) {
+            val id =
+                runCatching {
+                        repository.insertSource(
+                            Feed(
+                                title = candidate.title,
+                                url = candidate.url,
+                                tag = candidate.tag,
+                            )
+                        )
+                    }
+                    .getOrDefault(-1L)
+            if (id > 0) added++
+        }
+        Log.d(TAG, "added $added feeds")
+        added
+    }
+
+private suspend fun parseOpml(text: String): Parsed {
+    val feeds =
+        runCatching { OPMLParser(SourceToRoom()).parseFeeds(text.byteInputStream()) }
+            .getOrNull()
+            ?: return Parsed(emptyList(), 1)
+    val candidates = ArrayList<ImportCandidate>(feeds.size)
+    var invalid = 0
+    for (feed in feeds) {
+        val url = usableUrl(feed.url.toString())
+        if (url == null) {
+            invalid++
+        } else {
+            candidates.add(
+                ImportCandidate(
+                    title = feed.title.ifBlank { titleFor(url) },
+                    url = url,
+                    tag = feed.tag,
+                )
+            )
+        }
+    }
+    return Parsed(candidates, invalid)
+}
+
+private fun parseTextLines(text: String): Parsed {
+    val candidates = ArrayList<ImportCandidate>()
+    var invalid = 0
+    text.lineSequence().forEach { rawLine ->
+        var line = rawLine.trim().removePrefix("\uFEFF").trim()
+        if (line.isEmpty() || line.startsWith("#") || line.startsWith("//")) return@forEach
+        var title = ""
+        val bar = line.indexOf('|')
+        if (bar > 0) {
+            val left = line.substring(0, bar).trim()
+            val right = line.substring(bar + 1).trim()
+            when {
+                looksLikeUrl(left) -> {
+                    title = right
+                    line = left
+                }
+                looksLikeUrl(right) -> {
+                    title = left
+                    line = right
+                }
+            }
+        }
+        if (title.isEmpty()) {
+            val space = line.indexOfFirst { it.isWhitespace() }
+            if (space > 0) {
+                title = line.substring(space).trim()
+                line = line.substring(0, space)
+            }
+        }
+        val url = usableUrl(line)
+        if (url == null) {
+            invalid++
+        } else {
+            candidates.add(ImportCandidate(title.ifBlank { titleFor(url) }, url))
+        }
+    }
+    return Parsed(candidates, invalid)
+}
+
+private fun looksLikeOpml(text: String): Boolean {
+    val head = text.take(2048).lowercase()
+    return head.contains("<opml") || (head.contains("<?xml") && head.contains("outline"))
+}
+
+private fun looksLikeUrl(text: String): Boolean = usableUrl(text) != null
+
+private fun usableUrl(raw: String): URL? {
+    val cleaned = raw.trim().trim('"', '\'', '<', '>').trim()
+    if (cleaned.isEmpty()) return null
+    val url = runCatching { sloppyLinkToStrictURL(cleaned) }.getOrNull() ?: return null
+    val protocol = url.protocol.lowercase()
+    if (protocol != "http" && protocol != "https") return null
+    val host = url.host ?: return null
+    if (!host.contains('.')) return null
+    return url
+}
+
+private fun titleFor(url: URL): String = url.host.removePrefix("www.")
+
+private fun normalize(url: URL): String = url.toString().trimEnd('/')
+
+private fun ContentResolver.readCappedText(uri: Uri): String {
+    val buffer = ByteArrayOutputStream()
+    openInputStream(uri)?.use { input ->
+        val chunk = ByteArray(16 * 1024)
+        var total = 0
+        while (true) {
+            val read = input.read(chunk)
+            if (read <= 0) break
+            total += read
+            if (total > MAX_IMPORT_BYTES) {
+                buffer.write(chunk, 0, read - (total - MAX_IMPORT_BYTES))
+                break
+            }
+            buffer.write(chunk, 0, read)
+        }
+    }
+        ?: return ""
+    return buffer.toByteArray().toString(Charsets.UTF_8).removePrefix("\uFEFF")
+}

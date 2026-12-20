@@ -112,6 +112,13 @@
     <string name="sources_export_opml">Export feeds to OPML</string>
     <string name="failed_to_import_OPML">"Failed to import OPML"</string>
     <string name="failed_to_export_OPML">"Failed to export OPML"</string>
+    <string name="sources_import_text">Import feeds from a text file</string>
+    <string name="import_preview_title">Add these feeds?</string>
+    <string name="import_preview_new">%1$d new feeds</string>
+    <string name="import_preview_dup">%1$d already in your feeds</string>
+    <string name="import_preview_invalid">%1$d lines skipped</string>
+    <string name="import_preview_add">Add %1$d</string>
+    <string name="import_added_feeds">Added %1$d feeds</string>
     <string name="share">Share</string>
     <string name="delete_feed">Delete feed</string>
     <string name="bookmark">Bookmark</string>
