@@ -52,8 +52,8 @@ fun ComposeWebView(
 
     var progress by remember { mutableFloatStateOf(0f) }
     var isLoading by remember { mutableStateOf(true) }
-    val title = remember { mutableStateOf("Neo Feed") }
-    val subTitle = remember { mutableStateOf("Neo Feed") }
+    val title = remember { mutableStateOf("Mero Feed") }
+    val subTitle = remember { mutableStateOf("Mero Feed") }
 
     BackHandler {
         if (navController.currentBackStackEntry?.destination?.route == null) {
@@ -100,8 +100,8 @@ fun ComposeWebView(
                         webViewClient = object : WebViewClient() {
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 isLoading = false
-                                title.value = view?.title ?: "Neo Feed"
-                                subTitle.value = (url ?: "").toUri().host ?: "Neo Feed"
+                                title.value = view?.title ?: "Mero Feed"
+                                subTitle.value = (url ?: "").toUri().host ?: "Mero Feed"
                             }
 
                             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {

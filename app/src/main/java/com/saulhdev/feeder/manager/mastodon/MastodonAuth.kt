@@ -29,8 +29,8 @@ import org.koin.java.KoinJavaComponent.inject
 
 const val MASTODON_REDIRECT_URI = "nf-mastodon://callback"
 const val MASTODON_SCOPES = "read"
-const val MASTODON_CLIENT_NAME = "Neo Feed"
-const val MASTODON_WEBSITE = "https://github.com/NeoApplications/Neo-Feed"
+const val MASTODON_CLIENT_NAME = "Mero Feed"
+const val MASTODON_WEBSITE = "https://github.com/Merohsn/mero-feed"
 
 class MastodonAuth {
 

@@ -86,16 +86,16 @@ fun ArticlePage(
         derivedStateOf { state?.source?.fullTextByDefault ?: false }
     }
 
-    val title by remember { derivedStateOf { state?.article?.title ?: "Neo Feed" } }
-    val currentUrl by remember { derivedStateOf { state?.article?.link ?: "Neo Feed" } }
+    val title by remember { derivedStateOf { state?.article?.title ?: "Mero Feed" } }
+    val currentUrl by remember { derivedStateOf { state?.article?.link ?: "Mero Feed" } }
     val subTitle by remember {
         derivedStateOf {
-            (if (currentUrl != "Neo Feed") Uri.parse(currentUrl).host else null)
+            (if (currentUrl != "Mero Feed") Uri.parse(currentUrl).host else null)
                 ?: state?.source?.title
-                ?: "Neo Feed"
+                ?: "Mero Feed"
         }
     }
-    val feedTitle by remember { derivedStateOf { state?.source?.title ?: "Neo Feed" } }
+    val feedTitle by remember { derivedStateOf { state?.source?.title ?: "Mero Feed" } }
 
     val navController = rememberNavController()
     BackHandler(onDismiss == null) {
