@@ -230,6 +230,7 @@
 
     <string name="sync_background_workmanager">Background sync (WorkManager)</string>
     <string name="pref_sync_wifi">Sync on Wifi Only</string>
+    <string name="pref_fetch_images">Fetch pictures for articles without one</string>
     <string name="pref_sync_range">Sync Range</string>
     <string name="sync_range_one_day">1 day</string>
     <string name="sync_range_two_days">2 days</string>

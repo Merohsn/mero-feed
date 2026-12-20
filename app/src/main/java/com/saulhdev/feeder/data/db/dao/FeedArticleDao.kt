@@ -84,6 +84,12 @@ interface FeedArticleDao {
     @Query("SELECT * FROM Article WHERE uuid IS :id")
     suspend fun getArticleById(id: String): Article?
 
+    @Query(
+        "SELECT * FROM Article WHERE (imageUrl IS NULL OR imageUrl = '') " +
+            "AND link IS NOT NULL AND link != '' ORDER BY pubDate DESC LIMIT :limit"
+    )
+    suspend fun loadArticlesMissingImages(limit: Int): List<Article>
+
     @Query("SELECT * FROM Article WHERE uuid IS :id")
     fun loadArticleById(id: String): Flow<Article?>
 

@@ -21,6 +21,7 @@ import androidx.work.workDataOf
 import com.saulhdev.feeder.R
 import com.saulhdev.feeder.data.content.FeedPreferences
 import com.saulhdev.feeder.data.db.ID_UNSET
+import com.saulhdev.feeder.manager.images.ArticleImageResolver
 import org.koin.java.KoinJavaComponent.inject
 import java.util.concurrent.TimeUnit
 
@@ -54,6 +55,12 @@ class FeedSyncer(val context: Context, workerParams: WorkerParameters) :
         } catch (e: Exception) {
             success = false
             Log.e(TAG, "Failure during sync", e)
+        }
+
+        if (success) {
+            // Give a picture to articles whose feed carried none. Bounded and silent on failure.
+            runCatching { ArticleImageResolver.backfill() }
+                .onFailure { Log.d(TAG, "image backfill failed", it) }
         }
 
         return when (success) {

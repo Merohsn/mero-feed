@@ -94,6 +94,7 @@ fun PreferencesPage(
             prefs.syncFrequency,
             prefs.syncRange,
             prefs.syncOnlyOnWifi,
+            prefs.fetchArticleImages,
             prefs.openInBrowser,
             prefs.offlineReader,
             prefs.removeDuplicates,

@@ -109,6 +109,14 @@ class FeedPreferences private constructor(val context: Context) : KoinComponent 
     )
 
     /* Sync */
+    val fetchArticleImages = BooleanPref(
+        titleId = R.string.pref_fetch_images,
+        icon = Phosphor.Browser,
+        key = FETCH_ARTICLE_IMAGES,
+        dataStore = dataStore,
+        defaultValue = true
+    )
+
     val syncOnlyOnWifi = BooleanPref(
         titleId = R.string.pref_sync_wifi,
         icon = Phosphor.WifiHigh,
@@ -280,6 +288,7 @@ class FeedPreferences private constructor(val context: Context) : KoinComponent 
         val REMOVE_DUPLICATES = booleanPreferencesKey("pref_remove_duplicates")
         val OFFLINE_READER = booleanPreferencesKey("pref_offline_reader")
         val SYNC_ON_WIFI = booleanPreferencesKey("pref_sync_only_wifi")
+        val FETCH_ARTICLE_IMAGES = booleanPreferencesKey("pref_fetch_article_images")
         val SYNC_FREQUENCY = stringPreferencesKey("pref_sync_frequency")
         val SYNC_RANGE = stringPreferencesKey("pref_sync_range")
         val ITEMS_PER_FEED = stringPreferencesKey("pref_items_per_feed")

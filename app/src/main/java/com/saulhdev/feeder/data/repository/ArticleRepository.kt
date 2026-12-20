@@ -47,6 +47,14 @@ class ArticleRepository(
     private val feedSourceDao = db.feedSourceDao()
     private val syncQueueDao = db.syncQueueDao()
 
+    suspend fun getArticlesMissingImages(limit: Int): List<Article> = withContext(jcc) {
+        articlesDao.loadArticlesMissingImages(limit)
+    }
+
+    suspend fun setArticleImage(article: Article, imageUrl: String) = withContext(jcc) {
+        articlesDao.updateFeedArticle(article.copy(imageUrl = imageUrl))
+    }
+
     suspend fun deleteArticles(ids: List<String>) = withContext(jcc) {
         articlesDao.deleteArticles(ids)
     }
