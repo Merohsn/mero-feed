@@ -89,6 +89,12 @@ fun WeatherWidget(
 
     LaunchedEffect(Unit) {
         weatherRepo.refreshWeather(false)
+        // Keep the card fresh while the feed is open; the repository caches for an hour and
+        // ignores calls inside its retry cooldown, so this only costs a request when it is stale.
+        while (true) {
+            kotlinx.coroutines.delay(15 * 60 * 1000L)
+            weatherRepo.refreshWeather(false)
+        }
     }
 
     val weatherState by weatherRepo.weatherState.collectAsState()

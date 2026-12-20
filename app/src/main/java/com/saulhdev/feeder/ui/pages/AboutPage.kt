@@ -140,10 +140,16 @@ fun AboutPage(onNavigate: (NavKey) -> Unit) {
                             )
                         },
                         supportingContent = {
-                            Text(
-                                text = BuildConfig.APPLICATION_ID,
-                                style = MaterialTheme.typography.labelSmall,
-                            )
+                            Column {
+                                Text(
+                                    text = BuildConfig.APPLICATION_ID,
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                                Text(
+                                    text = stringResource(id = R.string.mero_based_on),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
                         },
                     )
 
@@ -216,6 +222,11 @@ private val links =
         Link(
             icon = Phosphor.GithubLogo,
             labelResId = R.string.about_source_code,
+            url = "https://github.com/Merohsn/mero-feed",
+        ),
+        Link(
+            icon = Phosphor.BracketsSquare,
+            labelResId = R.string.mero_upstream,
             url = "https://github.com/NeoApplications/Neo-Feed",
         ),
         Link(

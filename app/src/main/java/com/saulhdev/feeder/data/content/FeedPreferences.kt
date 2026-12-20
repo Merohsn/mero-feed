@@ -31,6 +31,7 @@ import com.saulhdev.feeder.R
 import com.saulhdev.feeder.data.entity.NeoTheme
 import com.saulhdev.feeder.data.entity.SORT_CHRONOLOGICAL
 import com.saulhdev.feeder.data.weather.OWMWeatherProvider
+import com.saulhdev.feeder.data.weather.OpenMeteoProvider
 import com.saulhdev.feeder.ui.icons.Phosphor
 import com.saulhdev.feeder.ui.icons.phosphor.Asterisk
 import com.saulhdev.feeder.ui.icons.phosphor.BookBookmark
@@ -162,7 +163,7 @@ class FeedPreferences private constructor(val context: Context) : KoinComponent 
         titleId = R.string.pref_show_weather,
         summaryId = R.string.pref_show_weather_summary,
         defaultValue1 = true,
-        defaultValue2 = OWMWeatherProvider::class.java.name,
+        defaultValue2 = OpenMeteoProvider::class.java.name,
         entries = Utilities.weatherProviders(context)
     )
 

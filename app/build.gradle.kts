@@ -31,17 +31,32 @@ android {
     compileSdkMinor = 1
 
     defaultConfig {
-        applicationId = "com.saulhdev.neofeed"
+        applicationId = "app.mero.feed"
         minSdk = 26
         targetSdk = 37
         versionCode = 2002
-        versionName = "2.0.0"
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
         multiDexEnabled = true
 
         buildConfigField("String", "API_KEY", getEnvProperty("OWM_API_KEY"))
+    }
+
+    // The release build is signed with the Mero key when the workflow hands it over through the
+    // environment. Without those variables a local release build stays unsigned, so nothing here
+    // breaks a plain ./gradlew assembleDebug.
+    signingConfigs {
+        create("meroRelease") {
+            val keystorePath = System.getenv("MERO_KEYSTORE_PATH")
+            if (!keystorePath.isNullOrEmpty()) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("MERO_STORE_PASSWORD")
+                keyAlias = System.getenv("MERO_KEY_ALIAS")
+                keyPassword = System.getenv("MERO_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -52,6 +67,9 @@ android {
         }
 
         release {
+            if (!System.getenv("MERO_KEYSTORE_PATH").isNullOrEmpty()) {
+                signingConfig = signingConfigs.getByName("meroRelease")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -133,7 +151,7 @@ androidComponents {
     onVariants { variant ->
         variant.outputs.forEach { output ->
             val versionName = output.versionName.get()
-            output.outputFileName.set("Neo_Feed_${versionName}_${variant.name}.apk")
+            output.outputFileName.set("Mero_Feed_${versionName}_${variant.name}.apk")
         }
     }
 }

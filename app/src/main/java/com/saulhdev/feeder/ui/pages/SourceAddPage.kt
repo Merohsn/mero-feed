@@ -87,14 +87,12 @@ fun SourceAddPage(
     }
 
     BackHandler {
-        sourcesViewModel.saveFeed(results)
         navigateUp()
     }
 
     ViewWithActionBar(
         title = title,
         onBackAction = {
-            sourcesViewModel.saveFeed(results)
             navigateUp()
         },
     ) { paddingValues ->
@@ -144,9 +142,9 @@ fun SourceAddPage(
                 errors =
                     if (currentlySearching) StableHolder(emptyList()) else StableHolder(errors),
                 currentlySearching = currentlySearching,
-                onClick = {
-                    // saveFeed(results, repository)
-                    // TODO: enable click event when the rss is added
+                onClick = { result ->
+                    sourcesViewModel.saveFeed(listOf(result))
+                    navigateUp()
                 },
             )
         }

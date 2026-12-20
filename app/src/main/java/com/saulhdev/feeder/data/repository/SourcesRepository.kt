@@ -51,7 +51,9 @@ class SourcesRepository(db: NeoFeedDb) {
     private val workManager: WorkManager by inject(WorkManager::class.java)
 
     suspend fun insertSource(feed: Feed) = withContext(jcc) {
-        feedsDao.insert(feed)
+        val id = feedsDao.insert(feed)
+        if (id > 0) requestFeedSync(id)
+        id
     }
 
     suspend fun updateSource(feed: Feed, resync: Boolean = false) {

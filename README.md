@@ -9,6 +9,14 @@
 
 <p align="center"><strong>Custom Google Discover Feed replacement for launchers!</strong></p>
 
+> **Mero Feed** is a modified fork of Neo Feed, made by Amr Hassan in December 2026.
+> Changes from upstream: rebranded as Mero Feed (`app.mero.feed`), Discover-style feed layout with
+> large cards and mixed-language sources, per-card Arabic and English text direction, weather
+> defaulting to Open Meteo, a working add-source flow that syncs the new source, an empty-state hint,
+> and periodic weather refresh.
+> Licensed under GPL-3.0, the same licence as upstream. Source for this fork:
+> https://github.com/Merohsn/mero-feed. Upstream: https://github.com/NeoApplications/Neo-Feed.
+
 <div align="center">
 
 [![GitHub repo stars](https://img.shields.io/github/stars/NeoApplications/Neo-Feed?style=flat&labelColor=DDBBFF&color=6650A4)](https://github.com/NeoApplications/Neo-Feed/stargazers)
