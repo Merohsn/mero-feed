@@ -27,6 +27,7 @@ import com.saulhdev.feeder.data.entity.SORT_TITLE
 import com.saulhdev.feeder.data.entity.SortFilterModel
 import com.saulhdev.feeder.data.repository.ArticleRepository
 import com.saulhdev.feeder.data.repository.SourcesRepository
+import com.saulhdev.feeder.utils.FeedMixer
 import com.saulhdev.feeder.utils.extensions.NeoViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -70,7 +71,7 @@ class ArticleListViewModel(
         feedsRepo.isSyncing
     ) { articles, sfm, removeDuplicate, isSyncing ->
         ArticleListState(
-            articles = processArticles(articles, sfm, removeDuplicate),
+            articles = processArticles(articles, sfm, removeDuplicate, mixSources = true),
             isFilterModified = sfm != SortFilterModel(),
             isSyncing = isSyncing
         )
@@ -118,7 +119,8 @@ class ArticleListViewModel(
     private fun processArticles(
         articles: List<FeedItem>,
         sfm: SortFilterModel,
-        removeDuplicate: Boolean
+        removeDuplicate: Boolean,
+        mixSources: Boolean = false
     ): List<FeedItem> {
         return articles
             .let { if (removeDuplicate) it.distinctBy { item -> item.link } else it }
@@ -132,6 +134,9 @@ class ArticleListViewModel(
             }
             .let { list ->
                 when (sfm.sort) {
+                    SORT_CHRONOLOGICAL if !sfm.sortAsc && mixSources ->
+                        FeedMixer.mix(list)
+
                     SORT_CHRONOLOGICAL if !sfm.sortAsc ->
                         list.sortedByDescending(FeedItem::timeMillis)
 
