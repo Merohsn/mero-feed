@@ -84,7 +84,9 @@ fun PreferencesPage(
                     permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true
             hasLocationPermission = granted
             if (granted) {
-                weatherRepo.refreshWeather(force = true)
+                // Granting permission is the moment the place gets picked; after this
+                // the weather stays on it until it is changed here.
+                weatherRepo.useCurrentLocation()
             }
         }
 
@@ -190,6 +192,26 @@ fun PreferencesPage(
                     onNavigate = onNavigate,
                     onPrefDialog = onPrefDialog,
                 )
+
+                if (isWeatherEnabled) {
+                    TextButton(
+                        onClick = {
+                            if (hasLocationPermission) {
+                                weatherRepo.useCurrentLocation()
+                            } else {
+                                locationPermissionLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                    )
+                                )
+                            }
+                        },
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    ) {
+                        Text(text = stringResource(R.string.weather_use_current_location))
+                    }
+                }
 
                 if (
                     isWeatherEnabled &&

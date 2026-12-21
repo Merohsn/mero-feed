@@ -116,4 +116,5 @@
     <string name="edit_rss">تحرير عنصر الموجز</string>
     <string name="title">العنوان</string>
     <string name="theme_light">فاتح</string>
+    <string name="weather_use_current_location">استخدم موقعي الحالي</string>
 </resources>

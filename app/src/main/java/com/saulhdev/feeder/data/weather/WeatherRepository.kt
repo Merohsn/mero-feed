@@ -98,7 +98,7 @@ class WeatherRepository(
     private fun loadCachedWeather() {
         if (!prefs.weatherProvider.getValue()) return
         val currentCity = prefs.weatherCity.getValue().trim()
-        if (currentCity.isEmpty() && !locationHelper.hasLocationPermission()) {
+        if (currentCity.isEmpty() && pinnedPlace() == null && !locationHelper.hasLocationPermission()) {
             _weatherState.value = WeatherState.LocationPermissionRequired
             return
         }
@@ -133,6 +133,46 @@ class WeatherRepository(
         }
     }
 
+    /** The place the weather was last resolved to. */
+    data class PinnedPlace(val latitude: Double, val longitude: Double, val cityName: String)
+
+    /**
+     * The place weather is fetched for. Once it is known, every refresh asks for that
+     * place only and never touches the location service, so the card keeps updating
+     * with location switched off and nothing drains the battery in the background.
+     */
+    fun pinnedPlace(): PinnedPlace? {
+        val latitude = sharedPrefs.getString("pinned_lat", null)?.toDoubleOrNull() ?: return null
+        val longitude = sharedPrefs.getString("pinned_lon", null)?.toDoubleOrNull() ?: return null
+        val cityName = sharedPrefs.getString("pinned_city", null).orEmpty()
+        return PinnedPlace(latitude, longitude, cityName)
+    }
+
+    private fun pin(place: PinnedPlace) {
+        sharedPrefs.edit()
+            .putString("pinned_lat", place.latitude.toString())
+            .putString("pinned_lon", place.longitude.toString())
+            .putString("pinned_city", place.cityName)
+            .apply()
+    }
+
+    fun clearPinnedPlace() {
+        sharedPrefs.edit()
+            .remove("pinned_lat")
+            .remove("pinned_lon")
+            .remove("pinned_city")
+            .apply()
+    }
+
+    /**
+     * Picks the place again on purpose. This and the first ever fix are the only paths
+     * that ask the system for a location; a plain refresh never does.
+     */
+    fun useCurrentLocation() {
+        clearPinnedPlace()
+        refreshWeather(force = true)
+    }
+
     private var lastFetchAttemptTime = 0L
     private val minFetchIntervalMillis = 5 * 60 * 1000L // 5 minutes retry cooldown
 
@@ -151,7 +191,7 @@ class WeatherRepository(
         }
 
         val customCity = prefs.weatherCity.getValue().trim()
-        if (customCity.isEmpty() && !locationHelper.hasLocationPermission()) {
+        if (customCity.isEmpty() && pinnedPlace() == null && !locationHelper.hasLocationPermission()) {
             _weatherState.value = WeatherState.LocationPermissionRequired
             return
         }
@@ -208,28 +248,45 @@ class WeatherRepository(
                             return@withLock
                         }
                     } else {
-                        if (!locationHelper.hasLocationPermission()) {
-                            _weatherState.value = WeatherState.LocationPermissionRequired
-                            return@withLock
-                        }
+                        val saved = pinnedPlace()
+                        if (saved != null) {
+                            // The place was picked once. Every refresh after that stays on it,
+                            // with no location call, so the weather keeps working with the
+                            // location service off.
+                            lat = saved.latitude
+                            lon = saved.longitude
+                            resolvedCityName = saved.cityName
+                        } else {
+                            if (!locationHelper.hasLocationPermission()) {
+                                _weatherState.value = WeatherState.LocationPermissionRequired
+                                return@withLock
+                            }
 
-                        if (!locationHelper.isLocationEnabled()) {
-                            _weatherState.value = WeatherState.Error(
-                                prefs.context.getString(R.string.weather_location_disabled)
+                            if (!locationHelper.isLocationEnabled()) {
+                                _weatherState.value = WeatherState.Error(
+                                    prefs.context.getString(R.string.weather_location_disabled)
+                                )
+                                return@withLock
+                            }
+
+                            val resolvedLoc = locationHelper.getCurrentOrLastLocation()
+                            if (resolvedLoc == null) {
+                                _weatherState.value = WeatherState.Error(
+                                    prefs.context.getString(R.string.weather_error)
+                                )
+                                return@withLock
+                            }
+
+                            pin(
+                                PinnedPlace(
+                                    resolvedLoc.latitude,
+                                    resolvedLoc.longitude,
+                                    resolvedLoc.cityName
+                                )
                             )
-                            return@withLock
-                        }
-
-                        val resolvedLoc = locationHelper.getCurrentOrLastLocation()
-                        if (resolvedLoc != null) {
                             lat = resolvedLoc.latitude
                             lon = resolvedLoc.longitude
                             resolvedCityName = resolvedLoc.cityName
-                        } else {
-                            _weatherState.value = WeatherState.Error(
-                                prefs.context.getString(R.string.weather_error)
-                            )
-                            return@withLock
                         }
                     }
 
