@@ -86,7 +86,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
     private val syncClient: SyncRestClient by inject(SyncRestClient::class.java)
     private val weatherRepo: WeatherRepository by inject(WeatherRepository::class.java)
     private val glanceSource: GlanceCardsSource by inject(GlanceCardsSource::class.java)
-    private val prefs: FeedPreferences by inject()
+    private val prefs: FeedPreferences by inject(FeedPreferences::class.java)
 
     private val pageScope = CoroutineScope(Dispatchers.IO) + CoroutineName("FeedPageView")
     private val mainScope = CoroutineScope(Dispatchers.Main)
