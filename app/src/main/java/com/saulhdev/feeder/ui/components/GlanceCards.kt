@@ -202,7 +202,7 @@ private fun GlanceCard(
     badge: String? = null,
 ) {
     Card(
-        modifier = modifier.width(168.dp).height(116.dp),
+        modifier = modifier.width(168.dp).height(93.dp),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -219,8 +219,8 @@ private fun GlanceCard(
             ) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 2,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
@@ -232,7 +232,7 @@ private fun GlanceCard(
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     text = value,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -243,9 +243,9 @@ private fun GlanceCard(
                         text = secondary,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(bottom = 3.dp),
+                        modifier = Modifier.padding(bottom = 2.dp),
                     )
                 }
             }
