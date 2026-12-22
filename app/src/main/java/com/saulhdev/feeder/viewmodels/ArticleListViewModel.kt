@@ -123,6 +123,9 @@ class ArticleListViewModel(
         mixSources: Boolean = false
     ): List<FeedItem> {
         return articles
+            // An article whose source is gone is treated as gone: it is not shown, and the
+            // repository deletes the row and its stored text when it next looks.
+            .filter { it.feed != null }
             .let { if (removeDuplicate) it.distinctBy { item -> item.link } else it }
             .let { list ->
                 if (sfm.sourcesFilter.isEmpty()) list

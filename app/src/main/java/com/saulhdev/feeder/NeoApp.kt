@@ -46,6 +46,7 @@ import com.saulhdev.feeder.viewmodels.SourceEditViewModel
 import com.saulhdev.feeder.viewmodels.SourceListViewModel
 import com.saulhdev.feeder.viewmodels.SourcesPluginsViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Cache
 import okhttp3.ConnectionPool
@@ -66,6 +67,7 @@ import java.util.concurrent.TimeUnit
 class NeoApp : MultiDexApplication(), KoinStartup {
     val activityHandler = ActivityHandler()
     private val applicationCoroutineScope = ApplicationCoroutineScope()
+    private val articleRepository: ArticleRepository by inject(ArticleRepository::class.java)
     private val wm: WorkManager by inject(WorkManager::class.java)
 
     private fun savedStateHandle() = SavedStateHandle()
@@ -161,6 +163,10 @@ class NeoApp : MultiDexApplication(), KoinStartup {
         // First, so a crash from here on is written to a file instead of vanishing with logcat.
         CrashReporter.install(this)
         instance = this
+        // An article left without a source by an older build is swept here rather than lingering.
+        applicationCoroutineScope.launch {
+            runCatching { articleRepository.purgeOrphanArticles() }
+        }
         // TODO remove on future release
         AndroidThreeTen.init(this)
         DynamicColors.applyToActivitiesIfAvailable(

@@ -96,6 +96,14 @@ interface FeedArticleDao {
     @Query("SELECT * FROM Article WHERE feedId IS :feedId")
     suspend fun loadArticles(feedId: Long?): List<Article>
 
+    /**
+     * Articles whose source is not in the table any more. A delete removes a source and its
+     * articles together, so these should not exist; when one does, it is removed rather than
+     * allowed to break a read.
+     */
+    @Query("SELECT * FROM Article WHERE feedId NOT IN (SELECT id FROM Feeds)")
+    suspend fun loadOrphanArticles(): List<Article>
+
     @Query(
         """
         SELECT Article.* FROM Article

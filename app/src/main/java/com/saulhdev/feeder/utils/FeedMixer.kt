@@ -62,7 +62,7 @@ object FeedMixer {
     private fun mixWindow(window: List<FeedItem>, bucket: Long): List<FeedItem> {
         if (window.size < 2) return window
 
-        val bySource = window.groupBy { it.feed.id }
+        val bySource = window.groupBy { it.article.feedId }
         if (bySource.size == 1) {
             return shuffledBySeed(window, seedOf(bucket, 1L))
         }

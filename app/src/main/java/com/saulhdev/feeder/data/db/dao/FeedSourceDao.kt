@@ -33,7 +33,12 @@ import kotlin.time.Instant
 @Dao
 interface FeedSourceDao {
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    /**
+     * IGNORE rather than REPLACE: a row that collides on the address index must not be deleted
+     * and reinserted under a new id, because the articles already stored point at the old id and
+     * would be left with no source at all.
+     */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(feed: Feed): Long
 
     @Update

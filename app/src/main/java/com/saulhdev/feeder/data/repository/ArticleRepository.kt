@@ -18,6 +18,7 @@
 
 package com.saulhdev.feeder.data.repository
 
+import android.content.Context
 import com.saulhdev.feeder.data.account.AccountConfig
 import com.saulhdev.feeder.data.account.AccountStorage
 import com.saulhdev.feeder.data.db.NeoFeedDb
@@ -27,6 +28,7 @@ import com.saulhdev.feeder.data.db.models.Feed
 import com.saulhdev.feeder.data.db.models.FeedItem
 import com.saulhdev.feeder.data.db.models.SyncActionEntity
 import com.saulhdev.feeder.data.db.models.SyncActionType
+import com.saulhdev.feeder.utils.blobFile
 import com.saulhdev.feeder.utils.blobInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -40,6 +42,7 @@ import java.io.File
 class ArticleRepository(
     db: NeoFeedDb,
     private val accountStorage: AccountStorage,
+    private val context: Context,
 ) {
     private val cc = Dispatchers.IO
     private val jcc = Dispatchers.IO + SupervisorJob()
@@ -49,6 +52,29 @@ class ArticleRepository(
 
     suspend fun getArticlesMissingImages(limit: Int): List<Article> = withContext(jcc) {
         articlesDao.loadArticlesMissingImages(limit)
+    }
+
+    /**
+     * Removes articles whose source is gone, with their stored text.
+     *
+     * Nothing should produce one: a source and its articles are deleted in one transaction. But a
+     * row can outlive its source if a sync was writing while the source was removed, and such a
+     * row used to be able to throw out of a database read and take the page down. They are swept
+     * here, and the page never shows them.
+     */
+    suspend fun purgeOrphanArticles(): Int = withContext(jcc) {
+        val orphans = runCatching { articlesDao.loadOrphanArticles() }.getOrDefault(emptyList())
+        if (orphans.isEmpty()) return@withContext 0
+        for (article in orphans) {
+            runCatching {
+                val file = blobFile(itemId = article.uuid, filesDir = context.filesDir)
+                if (file.isFile) {
+                    file.delete()
+                }
+            }
+        }
+        runCatching { articlesDao.deleteArticles(orphans.map { it.uuid }) }
+        orphans.size
     }
 
     suspend fun setArticleImage(article: Article, imageUrl: String) = withContext(jcc) {

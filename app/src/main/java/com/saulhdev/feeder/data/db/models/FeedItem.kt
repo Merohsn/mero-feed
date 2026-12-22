@@ -14,7 +14,11 @@ data class FeedItem(
         parentColumn = "feedId",
         entityColumn = "id"
     )
-    val feed: Feed
+    // Nullable on purpose. A source can be deleted while the page is reading, and the article
+    // row can outlive it for a moment; a non-null relation turns that into an exception thrown
+    // out of a database read, which took the whole sync and the page down. The page drops these
+    // rows and they are deleted with their stored text.
+    val feed: Feed?
 ) {
     fun toStoryCardContent(): StoryCardContent {
         return StoryCardContent(
@@ -27,7 +31,7 @@ data class FeedItem(
                 sourceId,
                 feedTitle,
                 Color.GREEN,
-                feed.feedImage.toString()
+                feed?.feedImage?.toString().orEmpty()
             )
         )
     }
@@ -39,13 +43,13 @@ data class FeedItem(
         get() = article.link ?: ""
 
     val sourceId: String
-        get() = feed.id.toString()
+        get() = article.feedId.toString()
 
     val feedTitle: String
-        get() = feed.title
+        get() = feed?.title.orEmpty()
 
     val displayTitle: String
-        get() = "${feed.title} [RSS]"
+        get() = "${feed?.title.orEmpty()} [RSS]"
 
     val contentTitle: String
         get() = article.title
@@ -60,7 +64,7 @@ data class FeedItem(
         get() = article.pinned
 
     val feedTag: String
-        get() = feed.tag
+        get() = feed?.tag.orEmpty()
 
     val domain: String?
         get() = article.domain

@@ -18,6 +18,8 @@
 
 package com.saulhdev.feeder.data.repository
 
+import android.content.Context
+import androidx.room.withTransaction
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.saulhdev.feeder.data.db.ID_ALL
@@ -46,7 +48,10 @@ import org.koin.java.KoinJavaComponent.inject
 import java.io.File
 import java.net.URL
 
-class SourcesRepository(db: NeoFeedDb) {
+class SourcesRepository(
+    private val db: NeoFeedDb,
+    private val context: Context,
+) {
     private val cc = Dispatchers.IO
     private val jcc = Dispatchers.IO + SupervisorJob()
     private val scope = CoroutineScope(Dispatchers.IO) + CoroutineName("FeedSourceRepository")
@@ -172,9 +177,16 @@ class SourcesRepository(db: NeoFeedDb) {
         }
     }
 
+    /**
+     * Deletes one source and its articles.
+     *
+     * This used to delete the source row and leave the articles behind. Nothing points at them
+     * afterwards, so reading one as an article with its source threw, and the sync or the page
+     * died with it. The articles and their stored text go with the source now.
+     */
     fun deleteFeed(feedId: Long) {
         scope.launch {
-            feedsDao.deleteFeedById(feedId)
+            deleteSourceRows(listOf(feedId), context.filesDir)
         }
     }
 
@@ -217,19 +229,40 @@ class SourcesRepository(db: NeoFeedDb) {
      * leave its articles' files behind on the phone with nothing pointing at them. This is what
      * the confirmation says, and it is the same whether one source goes or twenty.
      */
-    suspend fun deleteSources(feedIds: List<Long>, filesDir: File) = withContext(jcc) {
-        for (feedId in feedIds) {
-            val articles =
-                runCatching { articlesDao.loadArticles(feedId) }.getOrDefault(emptyList())
-            for (article in articles) {
-                runCatching {
-                    val file = blobFile(itemId = article.uuid, filesDir = filesDir)
-                    if (file.isFile) {
-                        file.delete()
+    suspend fun deleteSources(feedIds: List<Long>, filesDir: File) {
+        deleteSourceRows(feedIds, filesDir)
+    }
+
+    private suspend fun deleteSourceRows(feedIds: List<Long>, filesDir: File) {
+        if (feedIds.isEmpty()) return
+        // Stop any sync of these sources before their rows go. Cancellation is cooperative, so
+        // the transaction below is what actually guarantees it: a sync that was mid-write cannot
+        // insert an article for a source that no longer exists.
+        withContext(jcc) {
+            for (feedId in feedIds) {
+                runCatching { workManager.cancelUniqueWork("feeder_sync_onetime_$feedId") }
+            }
+            runCatching { workManager.cancelUniqueWork("feeder_sync_onetime_$ID_ALL") }
+        }
+        db.withTransaction {
+            for (feedId in feedIds) {
+                val articles =
+                    runCatching { articlesDao.loadArticles(feedId) }.getOrDefault(emptyList())
+                // The articles go first and by name, so the stored text can be removed with them
+                // rather than cascading silently.
+                if (articles.isNotEmpty()) {
+                    articlesDao.deleteArticles(articles.map { it.uuid })
+                }
+                for (article in articles) {
+                    runCatching {
+                        val file = blobFile(itemId = article.uuid, filesDir = filesDir)
+                        if (file.isFile) {
+                            file.delete()
+                        }
                     }
                 }
+                feedsDao.deleteFeedById(feedId)
             }
-            runCatching { feedsDao.deleteFeedById(feedId) }
         }
     }
 }

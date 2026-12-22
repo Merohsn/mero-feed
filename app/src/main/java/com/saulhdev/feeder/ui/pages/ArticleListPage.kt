@@ -295,9 +295,10 @@ fun ArticleListPage(
                                     contentPadding = PaddingValues(8.dp),
                                 ) {
                                     items(bookmarked.bookmarkedArticles, key = { it.id }) { item ->
+                                        val source = item.feed ?: return@items
                                         BookmarkItem(
                                             article = item.article,
-                                            feed = item.feed,
+                                            feed = source,
                                             onClickAction = { article ->
                                                 if (prefs.openInBrowser.getValue()) {
                                                     context.launchView(article.link ?: "")

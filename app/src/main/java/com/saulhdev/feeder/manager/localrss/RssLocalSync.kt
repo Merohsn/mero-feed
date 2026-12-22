@@ -109,6 +109,8 @@ internal suspend fun syncFeeds(
     var result = false
     val feedsRepo: SourcesRepository by inject(SourcesRepository::class.java)
     val articlesRepo: ArticleRepository by inject(ArticleRepository::class.java)
+    // Clear anything a deleted source left behind before this pass reads the list.
+    runCatching { articlesRepo.purgeOrphanArticles() }
     val downloadTime = Clock.System.now()
     var needFullTextSync = false
     val time = measureTimeMillis {

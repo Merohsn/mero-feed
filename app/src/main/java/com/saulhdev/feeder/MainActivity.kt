@@ -113,8 +113,15 @@ class MainActivity : ComponentActivity() {
 
     private fun handleDeepLink(intent: Intent?): NavRoute? {
         if (intent == null) return null
-        val request = DeepLinkRequest(intent)
-        return deepLinkMatchers.mapNotNull { it.match(request) }.maxOrNull()?.key
+        // A deep link request needs a uri or extras. A plain launch, and an activity recreated
+        // after the process died, can carry neither, and asking for one anyway throws inside
+        // composition. Neither is a deep link, so there is nothing to match.
+        if (intent.data == null && intent.extras.isNullOrEmpty()) return null
+        val request = runCatching { DeepLinkRequest(intent) }.getOrNull() ?: return null
+        val matched = runCatching {
+            deepLinkMatchers.mapNotNull { it.match(request) }.maxOrNull()
+        }.getOrNull()
+        return matched?.key
     }
 
     private fun initBackStack(intent: Intent?): List<NavRoute> =
