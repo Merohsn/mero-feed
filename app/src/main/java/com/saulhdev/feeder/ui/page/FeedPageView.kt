@@ -489,26 +489,8 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
             }
             cardsContainer.addView(view)
         }
-        // One height for the row: a card whose label wraps measures taller than its neighbours, so
-        // every card is given the tallest height once the row has been laid out. That is what
-        // keeps the tops and bottoms in line.
-        cardsContainer.post {
-            var tallest = 0
-            for (index in 0 until cardsContainer.childCount) {
-                tallest = maxOf(tallest, cardsContainer.getChildAt(index).height)
-            }
-            if (tallest > 0) {
-                for (index in 0 until cardsContainer.childCount) {
-                    val card = cardsContainer.getChildAt(index)
-                    if (card.height != tallest) {
-                        card.layoutParams =
-                            (card.layoutParams as ViewGroup.MarginLayoutParams).apply {
-                                height = tallest
-                            }
-                    }
-                }
-            }
-        }
+        // Every card is laid out at the one height the layout sets, so the row lines up without
+        // any measuring here and no card can make the row taller than that.
     }
 
     private fun initList() {
