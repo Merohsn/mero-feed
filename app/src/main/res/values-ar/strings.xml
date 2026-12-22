@@ -186,4 +186,10 @@
     <string name="delete_sources_title">حذف %1$d مصادر؟</string>
     <string name="delete_sources_message">ستُحذف مقالاتها معها، بما في ذلك النص المحفوظ لكل مقال. لا يمكن التراجع.</string>
     <string name="sources_deleted">تم حذف %1$d مصادر</string>
+    <string name="replace_address_title">استبدال هذا العنوان؟</string>
+    <string name="replace_address_message">ستُحذف المقالات المحفوظة من العنوان القديم، عدا ما يحمله العنوان الجديد أيضاً. يحتفظ المصدر بمكانه واسمه، إلا إذا كان الاسم القديم هو العنوان القديم فقط وكان للموجز الجديد اسم. لا يمكن التراجع.</string>
+    <string name="replace_address_confirm">استبدال</string>
+    <string name="address_not_saved">لم يُحفظ العنوان</string>
+    <string name="address_not_saved_reason">يحتفظ المصدر بعنوانه الحالي. %1$s</string>
+    <string name="address_not_a_feed">هذا العنوان لم يُرجع موجزاً يحتوي على عناصر.</string>
 </resources>

@@ -179,6 +179,37 @@ class SourcesRepository(db: NeoFeedDb) {
     }
 
     /**
+     * Points a source at a different address.
+     *
+     * The articles the new address does not carry are removed, with their stored text, because
+     * they belonged to the old feed and would otherwise sit under a source that no longer
+     * publishes them. Articles the new address does carry are kept as they are, so replacing an
+     * address with one that returns the same articles changes nothing about them.
+     */
+    suspend fun replaceSourceAddress(
+        feed: Feed,
+        keepGuids: List<String>,
+        filesDir: File,
+    ) = withContext(jcc) {
+        val keep = keepGuids.toHashSet()
+        val articles = runCatching { articlesDao.loadArticles(feed.id) }.getOrDefault(emptyList())
+        val stale = articles.filter { it.guid !in keep }
+        for (article in stale) {
+            runCatching {
+                val file = blobFile(itemId = article.uuid, filesDir = filesDir)
+                if (file.isFile) {
+                    file.delete()
+                }
+            }
+        }
+        if (stale.isNotEmpty()) {
+            articlesDao.deleteArticles(stale.map { it.uuid })
+        }
+        feedsDao.update(feed)
+        requestFeedSync(feedId = feed.id, forceNetwork = true)
+    }
+
+    /**
      * Deletes the given sources, and their articles with them.
      *
      * The article rows go on their own, because the table cascades on the source's id. Their

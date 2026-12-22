@@ -29,11 +29,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -50,6 +52,7 @@ import androidx.compose.ui.focus.FocusRequester.Companion.FocusRequesterFactory.
 import androidx.compose.ui.focus.FocusRequester.Companion.createRefs
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -72,6 +75,7 @@ import com.saulhdev.feeder.ui.icons.phosphor.Check
 import com.saulhdev.feeder.ui.icons.phosphor.TrashSimple
 import com.saulhdev.feeder.utils.extensions.interceptKey
 import com.saulhdev.feeder.utils.extensions.koinNeoViewModel
+import com.saulhdev.feeder.viewmodels.AddressCheck
 import com.saulhdev.feeder.viewmodels.SourceEditViewModel
 import kotlinx.coroutines.launch
 
@@ -82,6 +86,7 @@ fun SourceEditPage(
     onDismiss: (() -> Unit),
 ) {
     val title = stringResource(id = R.string.edit_rss)
+    val context = LocalContext.current
     val viewState by viewModel.viewState.collectAsState()
     // Initialise once per feed and do not overwrite user edits when viewState re-emits.
     val editState =
@@ -92,6 +97,9 @@ fun SourceEditPage(
     var hasEdited by remember { mutableStateOf(false) }
     val showDialog = remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    // Set once a typed address has been fetched and found to be a real feed carrying items.
+    var pendingReplace by remember { mutableStateOf<AddressCheck?>(null) }
+    var addressError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(feedId) {
         viewModel.setFeedId(feedId)
@@ -145,8 +153,27 @@ fun SourceEditPage(
                         positive = true,
                     ) {
                         scope.launch {
-                            viewModel.updateFeed(editState.value)
-                            onDismiss()
+                            val typed = editState.value.url.trim()
+                            val stored =
+                                if (feedId != -1L) {
+                                    viewModel.loadFeed(feedId)?.url?.toString()
+                                } else {
+                                    null
+                                }
+                            if (stored != null && typed != stored) {
+                                // A new address is fetched before it is accepted: a dead one, a
+                                // web page, or a feed with nothing in it is refused here and the
+                                // source keeps the address it already has.
+                                val check = viewModel.checkAddress(typed)
+                                if (check.ok) {
+                                    pendingReplace = check
+                                } else {
+                                    addressError = check.reason
+                                }
+                            } else {
+                                viewModel.updateFeed(editState.value)
+                                onDismiss()
+                            }
                         }
                     }
                 }
@@ -382,6 +409,55 @@ fun SourceEditView(
                 )
             }
         }
+    }
+
+    pendingReplace?.let { check ->
+        AlertDialog(
+            onDismissRequest = { pendingReplace = null },
+            title = { Text(text = stringResource(R.string.replace_address_title)) },
+            // The same sentence every time, so what happens to the old articles is never a guess.
+            text = { Text(text = stringResource(R.string.replace_address_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val chosen = check
+                        pendingReplace = null
+                        scope.launch {
+                            viewModel.replaceAddress(editState.value, chosen, context.filesDir)
+                            onDismiss()
+                        }
+                    }
+                ) {
+                    Text(text = stringResource(R.string.replace_address_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingReplace = null }) {
+                    Text(text = stringResource(id = android.R.string.cancel))
+                }
+            },
+        )
+    }
+
+    addressError?.let { reason ->
+        AlertDialog(
+            onDismissRequest = { addressError = null },
+            title = { Text(text = stringResource(R.string.address_not_saved)) },
+            text = {
+                Text(
+                    text =
+                        stringResource(
+                            R.string.address_not_saved_reason,
+                            reason ?: stringResource(R.string.address_not_a_feed),
+                        )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { addressError = null }) {
+                    Text(text = stringResource(id = android.R.string.ok))
+                }
+            },
+        )
     }
 }
 

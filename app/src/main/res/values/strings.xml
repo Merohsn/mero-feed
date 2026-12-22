@@ -370,4 +370,10 @@
     <string name="delete_sources_title">Delete %1$d sources?</string>
     <string name="delete_sources_message">Their articles go with them, including the saved text of each one. This cannot be undone.</string>
     <string name="sources_deleted">Deleted %1$d sources</string>
+    <string name="replace_address_title">Replace this address?</string>
+    <string name="replace_address_message">The articles stored from the old address are removed, except any that the new address also carries. The source keeps its place and its name, unless the old name was only the old address and the new feed names itself. This cannot be undone.</string>
+    <string name="replace_address_confirm">Replace</string>
+    <string name="address_not_saved">Address not saved</string>
+    <string name="address_not_saved_reason">The source keeps the address it has. %1$s</string>
+    <string name="address_not_a_feed">That address did not return a feed with items.</string>
 </resources>
