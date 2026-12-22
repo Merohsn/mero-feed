@@ -60,6 +60,7 @@ import com.saulhdev.feeder.ui.components.dialog.BaseDialog
 import com.saulhdev.feeder.ui.components.dialog.StringSelectionPrefDialogUI
 import com.saulhdev.feeder.ui.components.dialog.StringTextPrefDialogUI
 import com.saulhdev.feeder.ui.components.dialog.ThemePrefDialogUI
+import com.saulhdev.feeder.ui.components.preferences.AccentPalette
 import com.saulhdev.feeder.ui.components.preferences.PreferenceGroup
 import com.saulhdev.feeder.utils.LocationHelper
 import org.koin.compose.koinInject
@@ -148,6 +149,9 @@ fun PreferencesPage(
                     onNavigate = onNavigate,
                     onPrefDialog = onPrefDialog,
                 )
+            }
+            item(key = R.string.seed_color) {
+                AccentPalette(prefs = prefs)
             }
             item(key = R.string.title_service) {
                 PreferenceGroup(

@@ -108,6 +108,8 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
     private var bookmarkVisible = false
     private var bookmarkJob: Job? = null
     private var syncing = false
+    private var downX = 0f
+    private var downY = 0f
 
     private var pageTheme: SparseIntArray = CardTheme.defaultLightThemeColors
 
@@ -453,6 +455,31 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
     private fun initGlanceRow() {
         cardsContainer = findViewById(R.id.feed_cards_container)
         refreshGlanceRow()
+
+        // A sideways drag belongs to the row. The launcher's panel closes itself on a horizontal
+        // drag and the app bar takes vertical ones, so the row claims the gesture as soon as it is
+        // clearly sideways rather than losing it to whatever is above.
+        val row = findViewById<android.widget.HorizontalScrollView>(R.id.feed_cards_row) ?: return
+        row.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    downX = event.x
+                    downY = event.y
+                }
+
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    if (kotlin.math.abs(event.x - downX) > kotlin.math.abs(event.y - downY)) {
+                        view.parent?.requestDisallowInterceptTouchEvent(true)
+                    }
+                }
+
+                android.view.MotionEvent.ACTION_UP,
+                android.view.MotionEvent.ACTION_CANCEL -> {
+                    view.parent?.requestDisallowInterceptTouchEvent(false)
+                }
+            }
+            false
+        }
     }
 
     private fun refreshGlanceRow() {
