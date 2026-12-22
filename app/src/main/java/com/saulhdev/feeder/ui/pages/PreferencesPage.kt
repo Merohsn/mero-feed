@@ -115,6 +115,8 @@ fun PreferencesPage(
                 prefs.owmWeatherApiKey
             } else null,
             prefs.weatherUnit,
+            prefs.weatherCardTone,
+            prefs.prayerMethod,
             prefs.weatherCity,
         )
     val debugPrefs = listOf(prefs.crashReports, prefs.about)

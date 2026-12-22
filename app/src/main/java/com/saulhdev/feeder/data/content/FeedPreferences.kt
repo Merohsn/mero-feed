@@ -182,6 +182,39 @@ class FeedPreferences private constructor(val context: Context) : KoinComponent 
         titleId = R.string.weather_api_key,
         defaultValue = "",
     )
+    val weatherCardTone = StringSelectionPref(
+        titleId = R.string.pref_weather_card_tone,
+        icon = Phosphor.Swatches,
+        key = WEATHER_CARD_TONE,
+        dataStore = dataStore,
+        defaultValue = "default",
+        entries = mapOf(
+            "default" to context.getString(R.string.weather_tone_default),
+            "sky" to context.getString(R.string.weather_tone_sky),
+            "sunset" to context.getString(R.string.weather_tone_sunset),
+            "sand" to context.getString(R.string.weather_tone_sand),
+            "mint" to context.getString(R.string.weather_tone_mint),
+            "plum" to context.getString(R.string.weather_tone_plum),
+            "rose" to context.getString(R.string.weather_tone_rose)
+        )
+    )
+
+    val prayerMethod = StringSelectionPref(
+        titleId = R.string.pref_prayer_method,
+        summaryId = R.string.pref_prayer_method_summary,
+        icon = Phosphor.Clock,
+        key = PRAYER_METHOD,
+        dataStore = dataStore,
+        defaultValue = "egyptian",
+        entries = mapOf(
+            "egyptian" to context.getString(R.string.prayer_method_egyptian),
+            "mwl" to context.getString(R.string.prayer_method_mwl),
+            "isna" to context.getString(R.string.prayer_method_isna),
+            "karachi" to context.getString(R.string.prayer_method_karachi),
+            "umm_al_qura" to context.getString(R.string.prayer_method_umm_al_qura)
+        )
+    )
+
     val weatherUnit = StringSelectionPref(
         titleId = R.string.pref_weather_unit,
         icon = Phosphor.Asterisk,
@@ -310,6 +343,8 @@ class FeedPreferences private constructor(val context: Context) : KoinComponent 
         val WEATHER_PERMISSION_DISMISSED = booleanPreferencesKey("pref_weather_permission_dismissed")
         val WEATHER_OWM_API_KEY = stringPreferencesKey("pref_weather_owm_api")
         val WEATHER_UNIT = stringPreferencesKey("pref_weather_unit")
+        val WEATHER_CARD_TONE = stringPreferencesKey("pref_weather_card_tone")
+        val PRAYER_METHOD = stringPreferencesKey("pref_prayer_method")
         val WEATHER_CITY = stringPreferencesKey("pref_weather_city")
 
         // Filter & Sort

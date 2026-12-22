@@ -9,6 +9,7 @@ import android.view.View
 import com.saulhdev.feeder.BuildConfig
 import com.saulhdev.feeder.R
 import com.saulhdev.feeder.data.content.FeedPreferences
+import com.saulhdev.feeder.data.weather.MetNoProvider
 import com.saulhdev.feeder.data.weather.OWMWeatherProvider
 import com.saulhdev.feeder.data.weather.OpenMeteoProvider
 import kotlin.math.max
@@ -98,7 +99,7 @@ class Utilities {
         fun weatherProviders(context: Context) = mapOf(
             OWMWeatherProvider::class.java.name to context.resources.getString(R.string.weather_provider_owm),
             OpenMeteoProvider::class.java.name to context.resources.getString(R.string.weather_provider_open_meteo),
-
+            MetNoProvider::class.java.name to context.resources.getString(R.string.weather_provider_metno),
             )
 
 

@@ -39,7 +39,8 @@ class WeatherRepository(
     private val prefs: FeedPreferences,
     private val locationHelper: LocationHelper,
     private val openMeteoProvider: OpenMeteoProvider,
-    private val owmWeatherProvider: OWMWeatherProvider
+    private val owmWeatherProvider: OWMWeatherProvider,
+    private val metNoProvider: MetNoProvider
 ) {
     private val scope = CoroutineScope(Dispatchers.IO)
     private val _weatherState = MutableStateFlow<WeatherState>(WeatherState.Idle)
@@ -55,7 +56,9 @@ class WeatherRepository(
 
     fun getActiveProvider(): WeatherProvider {
         val selected = prefs.weatherProvider.getValue2()
-        return if (selected == OWMWeatherProvider::class.java.name) {
+        return if (selected == MetNoProvider::class.java.name) {
+            metNoProvider
+        } else if (selected == OWMWeatherProvider::class.java.name) {
             owmWeatherProvider
         } else {
             openMeteoProvider

@@ -77,6 +77,8 @@ import com.saulhdev.feeder.ui.components.ArticleItem
 import com.saulhdev.feeder.ui.components.BookmarkItem
 import com.saulhdev.feeder.ui.components.BottomSheet
 import com.saulhdev.feeder.ui.components.OverflowMenu
+import com.saulhdev.feeder.ui.components.GlanceCardsRow
+import com.saulhdev.feeder.ui.components.NewsSearchBar
 import com.saulhdev.feeder.ui.components.PullToRefreshLazyColumn
 import com.saulhdev.feeder.ui.icons.Phosphor
 import com.saulhdev.feeder.ui.icons.phosphor.ArrowCounterClockwise
@@ -141,6 +143,23 @@ fun ArticleListPage(
 
     val state by viewModel.articleListState.collectAsState()
     val bookmarked by viewModel.bookmarksState.collectAsState()
+
+    // The search field filters the articles the page already holds, which is every enabled
+    // article, so it finds old stories as well as today's without a query per keystroke.
+    var query by remember { mutableStateOf("") }
+    val visibleArticles =
+        remember(state.articles, query) {
+            val needle = query.trim()
+            if (needle.isEmpty()) {
+                state.articles
+            } else {
+                state.articles.filter { article ->
+                    article.contentTitle.contains(needle, ignoreCase = true) ||
+                        article.article.plainSnippet.contains(needle, ignoreCase = true) ||
+                        article.feedTitle.contains(needle, ignoreCase = true)
+                }
+            }
+        }
 
     var showFilters by remember { mutableStateOf(false) }
     var showBookmarks by remember { mutableStateOf(false) }
@@ -324,6 +343,19 @@ fun ArticleListPage(
                                     },
                                     listState = listState,
                                     content = {
+                                        item(key = "feed_search_bar") {
+                                            NewsSearchBar(
+                                                query = query,
+                                                onQueryChange = { query = it },
+                                                modifier =
+                                                    Modifier.padding(
+                                                        start = 8.dp,
+                                                        end = 8.dp,
+                                                        top = 4.dp,
+                                                        bottom = 4.dp,
+                                                    ),
+                                            )
+                                        }
                                         item(key = "header_weather_widget") {
                                             WeatherWidget(
                                                 modifier =
@@ -333,10 +365,17 @@ fun ArticleListPage(
                                                     )
                                             )
                                         }
-                                        if (state.articles.isEmpty() && !state.isSyncing) {
+                                        item(key = "glance_cards_row") {
+                                            GlanceCardsRow(
+                                                unreadCount = state.articles.count { !it.article.isRead },
+                                                savedCount = bookmarked.bookmarkedArticles.size,
+                                                modifier = Modifier.padding(vertical = 4.dp),
+                                            )
+                                        }
+                                        if (visibleArticles.isEmpty() && !state.isSyncing) {
                                             item(key = "empty_feed_hint") { EmptyFeedHint() }
                                         }
-                                        items(state.articles, key = { it.id }) { item ->
+                                        items(visibleArticles, key = { it.id }) { item ->
                                             ArticleItem(
                                                 article = item,
                                                 onBookmark = {

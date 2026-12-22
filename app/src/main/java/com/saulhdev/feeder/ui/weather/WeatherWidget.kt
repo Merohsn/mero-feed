@@ -158,13 +158,14 @@ fun WeatherSuccessCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val prefs: FeedPreferences = koinInject()
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         onClick = onClick,
         colors =
             CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                containerColor = WeatherTone.container(prefs.weatherCardTone.getValue())
             ),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {

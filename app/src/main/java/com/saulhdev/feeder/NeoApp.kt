@@ -15,6 +15,9 @@ import com.saulhdev.feeder.data.db.NeoFeedDb
 import com.saulhdev.feeder.data.repository.ArticleRepository
 import com.saulhdev.feeder.data.repository.SourcesRepository
 import com.saulhdev.feeder.data.source.NewsSourceRegistry
+import com.saulhdev.feeder.data.events.EventsRepository
+import com.saulhdev.feeder.data.prayer.PrayerTimesRepository
+import com.saulhdev.feeder.data.weather.MetNoProvider
 import com.saulhdev.feeder.data.weather.OWMWeatherProvider
 import com.saulhdev.feeder.data.weather.OpenMeteoProvider
 import com.saulhdev.feeder.data.weather.WeatherRepository
@@ -100,6 +103,9 @@ class NeoApp : MultiDexApplication(), KoinStartup {
         singleOf(::NewsSourceRegistry)
         single { OpenMeteoProvider() }
         single { OWMWeatherProvider() }
+        single { MetNoProvider() }
+        singleOf(::PrayerTimesRepository)
+        single { EventsRepository(this@NeoApp) }
         single { LocationHelper(this@NeoApp) }
         singleOf(::WeatherRepository)
     }
