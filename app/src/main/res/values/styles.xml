@@ -61,6 +61,11 @@
     </style>
 
     <style name="WindowTheme" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- The pane is a dialog window with no activity behind it. Anything that registers a
+             predictive-back callback there runs on a dispatcher it was never added to, which
+             throws on the first back gesture over the pane. The window keeps the legacy back
+             handling it already implements. -->
+        <item name="android:enableOnBackInvokedCallback">false</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
