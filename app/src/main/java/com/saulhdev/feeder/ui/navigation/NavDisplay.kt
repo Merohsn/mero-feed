@@ -17,6 +17,7 @@ import com.saulhdev.feeder.ui.pages.AboutPage
 import com.saulhdev.feeder.ui.pages.ArticlePage
 import com.saulhdev.feeder.ui.pages.BlockedWordsPage
 import com.saulhdev.feeder.ui.pages.ChangelogPage
+import com.saulhdev.feeder.ui.pages.CrashReportsPage
 import com.saulhdev.feeder.ui.pages.LicensePage
 import com.saulhdev.feeder.ui.pages.MainPage
 import com.saulhdev.feeder.ui.pages.MastodonCallbackPage
@@ -68,6 +69,11 @@ fun AppNavDisplay(
                 }
                 entry<NavRoute.BlockedWords> {
                     BlockedWordsPage {
+                        backStack.removeLastOrNull()
+                    }
+                }
+                entry<NavRoute.CrashReports> {
+                    CrashReportsPage {
                         backStack.removeLastOrNull()
                     }
                 }

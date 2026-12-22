@@ -123,4 +123,18 @@
     <string name="time_short_minutes">%1$d د</string>
     <string name="time_short_hours">%1$d س</string>
     <string name="time_short_days">%1$d ي</string>
+    <string name="pref_crash_reports">الإبلاغ عن مشكلة</string>
+    <string name="pref_crash_reports_summary">الأعطال التي التقطها التطبيق والمصادر التي فشلت</string>
+    <string name="crash_reports_title">الإبلاغ عن مشكلة</string>
+    <string name="crash_reports_crashes">الأعطال</string>
+    <string name="crash_reports_empty">لا يوجد أي عطل. إذا حدث عطل ستُحفظ تفاصيله هنا.</string>
+    <string name="crash_reports_clear">حذف الكل</string>
+    <string name="crash_reports_clear_confirm">حذف كل التقارير المحفوظة؟ لا يمكن التراجع.</string>
+    <string name="crash_action_copy">نسخ</string>
+    <string name="crash_action_share">مشاركة</string>
+    <string name="crash_copied">تم النسخ</string>
+    <string name="crash_reports_failing_sources">مصادر فشلت في آخر تحديث</string>
+    <string name="crash_reports_none_failing">كل المصادر تم تحديثها.</string>
+    <string name="crash_reports_failing_detail">%1$s، %2$d مرات</string>
+    <string name="import_failed_feeds">%1$d مصدر لم تتم إضافته</string>
 </resources>

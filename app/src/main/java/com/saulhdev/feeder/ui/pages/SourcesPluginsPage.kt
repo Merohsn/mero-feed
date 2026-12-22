@@ -335,10 +335,15 @@ fun SourcesPluginsPage(
                     onClick = {
                         importing = true
                         coroutineScope.launch {
-                            val added = applyFeedImport(plan)
+                            val result = applyFeedImport(plan)
                             toastMaker.makeToast(
-                                context.getString(R.string.import_added_feeds, added)
+                                context.getString(R.string.import_added_feeds, result.added)
                             )
+                            if (result.failed > 0) {
+                                toastMaker.makeToast(
+                                    context.getString(R.string.import_failed_feeds, result.failed)
+                                )
+                            }
                             importing = false
                             pendingImport = null
                         }

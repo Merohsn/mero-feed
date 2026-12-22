@@ -98,5 +98,7 @@ open class NavRoute : NavKey {
 
     @Serializable data object OpenSource : NavRoute()
 
+    @Serializable data object CrashReports : NavRoute()
+
     @Serializable data class WebView(val url: String = "") : NavRoute()
 }

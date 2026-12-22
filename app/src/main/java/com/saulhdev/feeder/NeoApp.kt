@@ -27,6 +27,7 @@ import com.saulhdev.feeder.manager.nextcloud.NextcloudNewsClient
 import com.saulhdev.feeder.manager.service.OverlayBridge
 import com.saulhdev.feeder.utils.AndroidResourceProvider
 import com.saulhdev.feeder.utils.ApplicationCoroutineScope
+import com.saulhdev.feeder.utils.crash.CrashReporter
 import com.saulhdev.feeder.utils.LocationHelper
 import com.saulhdev.feeder.utils.ResourceProvider
 import com.saulhdev.feeder.utils.Utilities.Companion.userAgent
@@ -151,6 +152,8 @@ class NeoApp : MultiDexApplication(), KoinStartup {
 
     override fun onCreate() {
         super.onCreate()
+        // First, so a crash from here on is written to a file instead of vanishing with logcat.
+        CrashReporter.install(this)
         instance = this
         // TODO remove on future release
         AndroidThreeTen.init(this)

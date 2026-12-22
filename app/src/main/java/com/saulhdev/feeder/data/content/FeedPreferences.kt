@@ -220,6 +220,15 @@ class FeedPreferences private constructor(val context: Context) : KoinComponent 
         route = NavRoute.About
     )
 
+    val crashReports = StringPref(
+        titleId = R.string.pref_crash_reports,
+        summaryId = R.string.pref_crash_reports_summary,
+        icon = Phosphor.Bug,
+        key = CRASH_REPORTS,
+        dataStore = get(),
+        route = NavRoute.CrashReports,
+    )
+
     val debugging = BooleanPref(
         titleId = R.string.debug_logcat_printing,
         defaultValue = false,
@@ -294,6 +303,7 @@ class FeedPreferences private constructor(val context: Context) : KoinComponent 
         val ITEMS_PER_FEED = stringPreferencesKey("pref_items_per_feed")
         val BLOCKED_WORDS = stringSetPreferencesKey("pref_blocked_words")
         val ABOUT = stringPreferencesKey("pref_about")
+        val CRASH_REPORTS = stringPreferencesKey("pref_crash_reports")
         val DEBUG = booleanPreferencesKey("pref_debugging")
         val WEATHER_ENABLED = booleanPreferencesKey("pref_weather_enabled")
         val WEATHER_PROVIDER = stringPreferencesKey("pref_weather_provider")

@@ -21,15 +21,18 @@ package com.saulhdev.feeder.manager.models
 import android.content.ContentResolver
 import android.net.Uri
 import android.util.Log
+import com.saulhdev.feeder.data.db.ID_ALL
 import com.saulhdev.feeder.data.db.dao.FeedSourceDao
 import com.saulhdev.feeder.data.db.models.Feed
 import com.saulhdev.feeder.data.repository.SourcesRepository
+import com.saulhdev.feeder.manager.localrss.requestFeedSync
 import com.saulhdev.feeder.utils.sloppyLinkToStrictURL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.java.KoinJavaComponent.inject
 import java.io.ByteArrayOutputStream
 import java.net.URL
+import kotlin.time.Instant
 
 private const val TAG = "FeedImport"
 private const val MAX_IMPORT_BYTES = 2 * 1024 * 1024
@@ -77,27 +80,46 @@ suspend fun ContentResolver.readFeedImportPlan(uri: Uri): ImportPlan =
         ImportPlan(fresh, duplicates, parsed.invalid)
     }
 
-/** Adds the feeds the user approved, syncing each one as it lands. */
-suspend fun applyFeedImport(plan: ImportPlan): Int =
+/** What an import actually did. */
+data class ImportResult(
+    val added: Int,
+    val failed: Int,
+    val syncQueued: Boolean,
+)
+
+/**
+ * Adds the feeds the user approved, then asks for one sync of everything stale.
+ *
+ * Each feed used to be inserted and given a sync of its own, so a 168 line list started 168
+ * separate background jobs from one tap, each with a full sync and a picture pass behind it.
+ * The insert is now one pass and the sync is one job. A feed that cannot be inserted is counted
+ * and skipped, never fatal.
+ */
+suspend fun applyFeedImport(plan: ImportPlan): ImportResult =
     withContext(Dispatchers.IO) {
         val repository: SourcesRepository by inject(SourcesRepository::class.java)
         var added = 0
+        var failed = 0
         for (candidate in plan.candidates) {
             val id =
                 runCatching {
-                        repository.insertSource(
+                        repository.insertSourceQuiet(
                             Feed(
                                 title = candidate.title,
                                 url = candidate.url,
                                 tag = candidate.tag,
+                                // A feed that has never been fetched is stale, so the sync that
+                                // follows picks it up. Saved as "now" it was skipped instead.
+                                lastSync = Instant.fromEpochMilliseconds(0L),
                             )
                         )
                     }
                     .getOrDefault(-1L)
-            if (id > 0) added++
+            if (id > 0) added++ else failed++
         }
-        Log.d(TAG, "added $added feeds")
-        added
+        val syncQueued = added > 0 && runCatching { requestFeedSync(feedId = ID_ALL) }.isSuccess
+        Log.d(TAG, "added $added feeds, $failed failed, sync queued: $syncQueued")
+        ImportResult(added = added, failed = failed, syncQueued = syncQueued)
     }
 
 private suspend fun parseOpml(text: String): Parsed {

@@ -117,7 +117,7 @@ fun PreferencesPage(
             prefs.weatherUnit,
             prefs.weatherCity,
         )
-    val debugPrefs = listOf(prefs.about)
+    val debugPrefs = listOf(prefs.crashReports, prefs.about)
 
     val openDialog = remember { mutableStateOf(false) }
     var dialogPref by remember { mutableStateOf<Any?>(null) }

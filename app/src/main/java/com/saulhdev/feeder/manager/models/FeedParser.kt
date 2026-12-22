@@ -47,17 +47,17 @@ import java.util.concurrent.TimeUnit
 private const val YOUTUBE_CHANNEL_ID_ATTR = "data-channel-external-id"
 
 class FeedParser {
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .writeTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .build()
-
     private val jsonFeedParser: JsonFeedParser = JsonFeedParser()
 
+    /**
+     * The icon is declared in the site's HTML, so the page has to be fetched. It used to be the
+     * whole page: a YouTube channel page is 1.6 to 2.8 MB, and a sync pulled one per feed, which
+     * is hundreds of megabytes of data and every one of those pages built into a DOM on the heap.
+     * The icon sits in the head, so the first 128 KB is enough.
+     */
     private suspend fun getFeedIconAtUrl(url: URL): String? {
         return try {
-            val html = curl(url)
+            val html = curlCapped(url, MAX_ICON_PAGE_BYTES)
             when {
                 html != null -> getFeedIconInHtml(html, baseUrl = url)
                 else -> null
@@ -67,6 +67,20 @@ class FeedParser {
             null
         }
     }
+
+    /** Reads at most [limit] bytes of a page, and only when it is HTML. */
+    private suspend fun curlCapped(url: URL, limit: Long): String? =
+        withContext(IO) {
+            val request = Request.Builder().url(url).header("Accept", "text/html").build()
+            sharedClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                val type = response.header("Content-Type") ?: ""
+                if (type.isNotEmpty() && !type.contains("html", ignoreCase = true)) {
+                    return@use null
+                }
+                response.peekBody(limit).string()
+            }
+        }
 
     private fun getFeedIconInHtml(
         html: String,
@@ -179,13 +193,13 @@ class FeedParser {
     /**
      * @throws IOException if request fails due to network issue for example
      */
-    private suspend fun curl(url: URL) = client.curl(url)
+    private suspend fun curl(url: URL) = sharedClient.curl(url)
 
     /**
      * @throws IOException if request fails due to network issue for example
      */
     private suspend fun curlAndOnResponse(url: URL, block: (suspend (Response) -> Unit)) =
-        client.curlAndOnResponse(url, block)
+        sharedClient.curlAndOnResponse(url, block)
 
     @Throws(FeedParsingError::class)
     suspend fun parseFeedUrl(url: URL): JsonFeed? {
@@ -258,6 +272,23 @@ class FeedParser {
     }
 
     class FeedParsingError(val url: URL, e: Throwable) : Exception(e.message, e)
+
+    companion object {
+        /**
+         * One client for every parser. A client per feed left its connection pool and its
+         * dispatcher threads behind on each sync, and an import runs one parser per feed.
+         */
+        private val sharedClient: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .writeTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .build()
+        }
+
+        /** Enough of a page to reach the icon links in its head. */
+        private const val MAX_ICON_PAGE_BYTES = 128L * 1024L
+    }
 }
 
 suspend fun OkHttpClient.getResponse(url: URL, forceNetwork: Boolean = false): Response {

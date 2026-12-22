@@ -56,6 +56,14 @@ class SourcesRepository(db: NeoFeedDb) {
         id
     }
 
+    /**
+     * Inserts without starting a sync for that feed. An import adds every feed it was given and
+     * then asks for one sync, instead of one background job per line.
+     */
+    suspend fun insertSourceQuiet(feed: Feed): Long = withContext(jcc) {
+        feedsDao.insert(feed)
+    }
+
     suspend fun updateSource(feed: Feed, resync: Boolean = false) {
         withContext(jcc) {
             if (feedsDao.existsById(feed.id)) {

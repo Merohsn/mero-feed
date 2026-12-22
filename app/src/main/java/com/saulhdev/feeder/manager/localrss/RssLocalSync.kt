@@ -35,12 +35,14 @@ import com.saulhdev.feeder.manager.models.getResponse
 import com.saulhdev.feeder.manager.models.scheduleFullTextParse
 import com.saulhdev.feeder.utils.blobFile
 import com.saulhdev.feeder.utils.blobOutputStream
+import com.saulhdev.feeder.utils.crash.CrashReporter
 import com.saulhdev.feeder.utils.getSyncDays
 import com.saulhdev.feeder.utils.sloppyLinkToStrictURLNoThrows
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
@@ -65,6 +67,15 @@ val prefs: FeedPreferences by inject(FeedPreferences::class.java)
 val okHttpClient: OkHttpClient by inject(OkHttpClient::class.java)
 val singleThreadedSync = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
 const val TAG = "RssLocalSync"
+
+/**
+ * How many feeds are fetched and parsed at the same time.
+ *
+ * There was no limit: every stale feed got a coroutine, so eight sources meant eight in flight and
+ * a freshly imported list of 168 meant 168 at once, each one pulling its feed and then the site's
+ * HTML page for an icon. Four keeps a sync moving without holding hundreds of pages in memory.
+ */
+const val MAX_CONCURRENT_SYNCS = 4
 
 suspend fun syncFeeds(
     context: Context,
@@ -126,39 +137,62 @@ internal suspend fun syncFeeds(
 
                 Log.d(TAG, "Feeds to sync: ${feedsToFetch.size}")
 
-                val jobs = feedsToFetch.map { feed ->
-                    needFullTextSync = needFullTextSync || feed.fullTextByDefault
-                    launch(coroutineContext) {
-                        try {
-                            // Mark as syncing START
-                            feedsRepo.setCurrentlySyncingOn(feedId = feed.id, syncing = true)
+                // Small batches instead of every feed at once, and a feed that throws is
+                // recorded and skipped so it cannot take the pass down with it.
+                var outOfMemory = false
+                for (batch in feedsToFetch.chunked(MAX_CONCURRENT_SYNCS)) {
+                    val jobs =
+                        batch.map { feed ->
+                            needFullTextSync = needFullTextSync || feed.fullTextByDefault
+                            async(coroutineContext) {
+                                CrashReporter.note("syncing ${feed.title} ${feed.url}")
+                                try {
+                                    // Mark as syncing START
+                                    feedsRepo.setCurrentlySyncingOn(
+                                        feedId = feed.id,
+                                        syncing = true,
+                                    )
 
-                            syncFeed(
-                                context = context,
-                                feedsRepo = feedsRepo,
-                                articleRepo = articlesRepo,
-                                feedSql = feed,
-                                filesDir = context.filesDir,
-                                maxFeedItemCount = maxFeedItemCount,
-                                forceNetwork = forceNetwork,
-                                downloadTime = downloadTime
-                            )
+                                    syncFeed(
+                                        context = context,
+                                        feedsRepo = feedsRepo,
+                                        articleRepo = articlesRepo,
+                                        feedSql = feed,
+                                        filesDir = context.filesDir,
+                                        maxFeedItemCount = maxFeedItemCount,
+                                        forceNetwork = forceNetwork,
+                                        downloadTime = downloadTime
+                                    )
 
-                            // Successful sync, update lastSync
-                            feedsRepo.setCurrentlySyncingOn(
-                                feedId = feed.id,
-                                syncing = false,
-                                lastSync = Clock.System.now(),
-                            )
-                        } catch (e: Throwable) {
-                            Log.e(TAG, "Failed to sync ${feed.title}: ${feed.url}", e)
-                            // Error, clear syncing flag but don't update lastSync
-                            feedsRepo.setCurrentlySyncingOn(feedId = feed.id, syncing = false)
+                                    // Successful sync, update lastSync
+                                    feedsRepo.setCurrentlySyncingOn(
+                                        feedId = feed.id,
+                                        syncing = false,
+                                        lastSync = Clock.System.now(),
+                                    )
+                                    SourceHealth.clear(context, feed.url.toString())
+                                } catch (e: Throwable) {
+                                    Log.e(TAG, "Failed to sync ${feed.title}: ${feed.url}", e)
+                                    // Say which source failed and why, then carry on.
+                                    SourceHealth.record(context, feed, e)
+                                    if (e is OutOfMemoryError) outOfMemory = true
+                                    // Error, clear syncing flag but don't update lastSync
+                                    runCatching {
+                                        feedsRepo.setCurrentlySyncingOn(
+                                            feedId = feed.id,
+                                            syncing = false,
+                                        )
+                                    }
+                                }
+                            }
                         }
-                    }
+
+                    jobs.awaitAll()
+                    // Out of memory is not something another feed will fix; stop the pass.
+                    if (outOfMemory) break
                 }
 
-                jobs.joinAll()
+                CrashReporter.note("syncing finished")
                 result = feedsToFetch.isNotEmpty()
 
             }

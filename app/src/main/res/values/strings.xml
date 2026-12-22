@@ -307,4 +307,18 @@
     <string name="time_short_minutes">%1$dm</string>
     <string name="time_short_hours">%1$dh</string>
     <string name="time_short_days">%1$dd</string>
+    <string name="pref_crash_reports">Report a problem</string>
+    <string name="pref_crash_reports_summary">Crashes the app caught, and sources that failed</string>
+    <string name="crash_reports_title">Report a problem</string>
+    <string name="crash_reports_crashes">Crashes</string>
+    <string name="crash_reports_empty">Nothing has crashed. When something does, its details are kept here.</string>
+    <string name="crash_reports_clear">Clear all</string>
+    <string name="crash_reports_clear_confirm">Delete every saved report? This cannot be undone.</string>
+    <string name="crash_action_copy">Copy</string>
+    <string name="crash_action_share">Share</string>
+    <string name="crash_copied">Copied</string>
+    <string name="crash_reports_failing_sources">Sources that failed on the last sync</string>
+    <string name="crash_reports_none_failing">Every source synced.</string>
+    <string name="crash_reports_failing_detail">%1$s, %2$d times</string>
+    <string name="import_failed_feeds">%1$d sources could not be added</string>
 </resources>
