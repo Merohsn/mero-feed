@@ -466,7 +466,8 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
                         .inflate(R.layout.view_glance_row, parent, false)
                 cardsContainer = row.findViewById(R.id.feed_cards_container)
                 initRowScrolling(row.findViewById(R.id.feed_cards_row))
-                refreshGlanceRow()
+                // After the list has laid the row out, not while it is laying it out.
+                row.post { refreshGlanceRow() }
                 return object : RecyclerView.ViewHolder(row) {}
             }
 
@@ -513,6 +514,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
     }
 
     private fun renderGlanceCards(cards: List<GlanceCard>) {
+        if (!::cardsContainer.isInitialized) return
         val inflater = LayoutInflater.from(inflaterContext)
         cardsContainer.removeAllViews()
         for (card in cards) {
