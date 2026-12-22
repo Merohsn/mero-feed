@@ -55,21 +55,6 @@
                     android:id="@+id/weather_card"
                     layout="@layout/widget_weather_header" />
 
-                <HorizontalScrollView
-                    android:id="@+id/feed_cards_row"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:clipToPadding="false"
-                    android:paddingStart="4dp"
-                    android:paddingEnd="4dp"
-                    android:scrollbars="none">
-
-                    <LinearLayout
-                        android:id="@+id/feed_cards_container"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal" />
-                </HorizontalScrollView>
             </LinearLayout>
         </com.google.android.material.appbar.CollapsingToolbarLayout>
     </com.google.android.material.appbar.AppBarLayout>
