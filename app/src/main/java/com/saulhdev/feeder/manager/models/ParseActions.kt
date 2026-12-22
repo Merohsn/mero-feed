@@ -108,6 +108,10 @@ suspend fun ContentResolver.exportBookmarks(
             Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         )
 
+        // A bookmark whose source is gone has no address to write, and the address is the only
+        // thing an import can place it by, so it stays in the app and out of the file. Say so
+        // rather than letting it disappear from the export quietly.
+        val skipped = bookmarkedItems.count { it.feed == null }
         val exportData = BookmarksExportContainer(
             version = 1,
             exportDate = Clock.System.now().toEpochMilliseconds(),
@@ -122,6 +126,12 @@ suspend fun ContentResolver.exportBookmarks(
         val jsonString = json.encodeToString(exportData)
         SAFFile.write(context, uri, jsonString)
         Log.d("BOOKMARKS", "Exported Bookmarks successfully")
+        if (skipped > 0) {
+            val toastMaker: ToastMaker by inject(ToastMaker::class.java)
+            toastMaker.makeToast(
+                context.getString(R.string.bookmarks_skipped_export, skipped)
+            )
+        }
     } catch (e: Throwable) {
         Log.e("BOOKMARKS", "Failed to export Bookmarks", e)
         val toastMaker: ToastMaker by inject(ToastMaker::class.java)

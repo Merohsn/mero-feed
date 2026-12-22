@@ -88,7 +88,12 @@ class ArticleListViewModel(
         feedsRepo.isSyncing
     ) { articles, sfm, removeDuplicate, isSyncing ->
         BookmarksState(
-            bookmarkedArticles = processArticles(articles, sfm, removeDuplicate),
+            bookmarkedArticles = processArticles(
+                articles,
+                sfm,
+                removeDuplicate,
+                dropOrphans = false,
+            ),
             isSyncing = isSyncing
         )
     }.stateIn(
@@ -120,12 +125,14 @@ class ArticleListViewModel(
         articles: List<FeedItem>,
         sfm: SortFilterModel,
         removeDuplicate: Boolean,
-        mixSources: Boolean = false
+        mixSources: Boolean = false,
+        dropOrphans: Boolean = true,
     ): List<FeedItem> {
         return articles
             // An article whose source is gone is treated as gone: it is not shown, and the
-            // repository deletes the row and its stored text when it next looks.
-            .filter { it.feed != null }
+            // repository deals with the row when it next looks. The bookmark list asks for them
+            // to be kept, because he marked them and they would otherwise vanish from it.
+            .filter { !dropOrphans || it.feed != null }
             .let { if (removeDuplicate) it.distinctBy { item -> item.link } else it }
             .let { list ->
                 if (sfm.sourcesFilter.isEmpty()) list

@@ -55,26 +55,53 @@ class ArticleRepository(
     }
 
     /**
-     * Removes articles whose source is gone, with their stored text.
+     * Deals with articles whose source is gone, without throwing away anything he marked.
      *
-     * Nothing should produce one: a source and its articles are deleted in one transaction. But a
-     * row can outlive its source if a sync was writing while the source was removed, and such a
-     * row used to be able to throw out of a database read and take the page down. They are swept
-     * here, and the page never shows them.
+     * A row can lose its source two ways. Either he deleted the source, in which case the
+     * articles go with it, or an import re-created a duplicate address under a new id, which left
+     * the old copies pointing at an id that no longer exists even though he still has that
+     * source. The second case is not a deletion he asked for, so:
+     *
+     * - where the same item is already stored under a live source (same id in the feed and same
+     *   address), the old copy is stale: its read and bookmark state move onto the live row and
+     *   the copy goes with its stored text;
+     * - where there is no live copy and he bookmarked or pinned it, the row stays, and the
+     *   bookmark list shows it with its source marked as gone;
+     * - otherwise the row goes with its stored text.
+     *
+     * Returns how many rows were removed.
      */
     suspend fun purgeOrphanArticles(): Int = withContext(jcc) {
         val orphans = runCatching { articlesDao.loadOrphanArticles() }.getOrDefault(emptyList())
         if (orphans.isEmpty()) return@withContext 0
+        var removed = 0
         for (article in orphans) {
+            val twin = runCatching {
+                articlesDao.loadLiveTwin(article.guid, article.link)
+            }.getOrNull()
+            if (twin != null) {
+                runCatching {
+                    articlesDao.updateFeedArticle(
+                        twin.copy(
+                            bookmarked = twin.bookmarked || article.bookmarked,
+                            pinned = twin.pinned || article.pinned,
+                            isRead = twin.isRead || article.isRead,
+                        )
+                    )
+                }
+            } else if (article.bookmarked || article.pinned) {
+                continue
+            }
             runCatching {
                 val file = blobFile(itemId = article.uuid, filesDir = context.filesDir)
                 if (file.isFile) {
                     file.delete()
                 }
             }
+            runCatching { articlesDao.deleteArticles(listOf(article.uuid)) }
+            removed++
         }
-        runCatching { articlesDao.deleteArticles(orphans.map { it.uuid }) }
-        orphans.size
+        removed
     }
 
     suspend fun setArticleImage(article: Article, imageUrl: String) = withContext(jcc) {

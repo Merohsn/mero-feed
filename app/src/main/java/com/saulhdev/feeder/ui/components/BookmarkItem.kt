@@ -40,11 +40,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.saulhdev.feeder.R
 import com.saulhdev.feeder.data.db.models.Article
 import com.saulhdev.feeder.data.db.models.Feed
 import com.saulhdev.feeder.utils.RelativeTimeHelper
@@ -52,7 +54,7 @@ import com.saulhdev.feeder.utils.RelativeTimeHelper
 @Composable
 fun BookmarkItem(
     article: Article,
-    feed: Feed,
+    feed: Feed?,
     modifier: Modifier = Modifier,
     onClickAction: (Article) -> Unit = {},
     onRemoveAction: (Article) -> Unit = {},
@@ -121,7 +123,7 @@ fun BookmarkItem(
                         .weight(2f)
                 ) {
                     Text(
-                        text = feed.title,
+                        text = feed?.title ?: stringResource(R.string.source_deleted),
                         style = MaterialTheme.typography.bodyMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

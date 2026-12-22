@@ -97,8 +97,22 @@ interface FeedArticleDao {
     suspend fun loadArticles(feedId: Long?): List<Article>
 
     /**
+     * The same item as stored under a source that still exists, found by its id in the feed and
+     * its address. Used to tell a stale copy of a re-created source from an article whose source
+     * is really gone.
+     */
+    @Query(
+        """
+        SELECT * FROM Article
+        WHERE feedId IN (SELECT id FROM Feeds) AND guid = :guid AND link IS :link
+        LIMIT 1
+        """
+    )
+    suspend fun loadLiveTwin(guid: String, link: String?): Article?
+
+    /**
      * Articles whose source is not in the table any more. A delete removes a source and its
-     * articles together, so these should not exist; when one does, it is removed rather than
+     * articles together, so these should not exist; when one does it is dealt with rather than
      * allowed to break a read.
      */
     @Query("SELECT * FROM Article WHERE feedId NOT IN (SELECT id FROM Feeds)")
@@ -161,8 +175,8 @@ interface FeedArticleDao {
     @Query(
         """
     SELECT Article.* FROM Article
-    JOIN Feeds ON Article.feedId = Feeds.id
-    WHERE Article.bookmarked = 1 AND Feeds.isEnabled = 1
+    LEFT JOIN Feeds ON Article.feedId = Feeds.id
+    WHERE Article.bookmarked = 1 AND (Feeds.id IS NULL OR Feeds.isEnabled = 1)
     ORDER BY Article.pinned DESC, Article.pubDateV2 DESC
     """
     )

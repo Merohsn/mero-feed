@@ -60,6 +60,8 @@
     <string name="go_back">Go back</string>
     <string name="remove_title">Confirm action</string>
     <string name="remove_desc">Remove %s from feed sources\?</string>
+    <string name="source_deleted">Source deleted</string>
+    <string name="bookmarks_skipped_export">%d bookmarks were not exported: their source is gone</string>
     <string name="remove_action_yes">Yes</string>
     <string name="news_image_text">news story image</string>
     <string name="title_feed_list">Feed List</string>
