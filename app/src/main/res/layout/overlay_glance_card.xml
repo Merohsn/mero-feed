@@ -22,6 +22,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="168dp"
     android:layout_height="wrap_content"
+    android:layoutDirection="ltr"
     android:layout_marginEnd="8dp"
     android:minHeight="93dp"
     app:cardCornerRadius="24dp"
@@ -31,7 +32,7 @@
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="match_parent"
         android:minHeight="61dp"
         android:orientation="vertical"
         android:padding="16dp">
@@ -49,6 +50,7 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="2"
+                android:textAlignment="viewStart"
                 android:textColor="?attr/colorOnSurface"
                 android:textSize="14sp" />
 
@@ -69,8 +71,9 @@
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="0dp"
             android:layout_marginTop="8dp"
+            android:layout_weight="1"
             android:gravity="bottom"
             android:orientation="horizontal">
 
@@ -80,6 +83,7 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
+                android:textAlignment="viewStart"
                 android:textColor="?attr/colorOnSurface"
                 android:textSize="22sp"
                 android:textStyle="bold" />
@@ -92,6 +96,7 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="2"
+                android:textAlignment="viewStart"
                 android:textColor="?attr/colorOnSurfaceVariant"
                 android:textSize="12sp"
                 android:visibility="gone" />
