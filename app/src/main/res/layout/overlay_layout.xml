@@ -45,21 +45,28 @@
 
                 <include layout="@layout/overlay_header" />
 
-                <!-- The app page's own search field, drawn by the same composable it uses. -->
-                <androidx.compose.ui.platform.ComposeView
-                    android:id="@+id/overlay_search_host"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content" />
+                <include layout="@layout/overlay_search_bar" />
 
                 <include
                     android:id="@+id/weather_card"
                     layout="@layout/widget_weather_header" />
 
-                <!-- The app page's card row, in the same order it appears there. -->
-                <androidx.compose.ui.platform.ComposeView
-                    android:id="@+id/overlay_cards_host"
+                <!-- The card row, in the order the app shows it. -->
+                <HorizontalScrollView
+                    android:id="@+id/overlay_cards_row"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content" />
+                    android:layout_height="wrap_content"
+                    android:clipToPadding="false"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/overlay_cards_container"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
             </LinearLayout>
         </com.google.android.material.appbar.CollapsingToolbarLayout>
 

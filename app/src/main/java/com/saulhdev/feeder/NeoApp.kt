@@ -12,6 +12,7 @@ import com.jakewharton.threetenabp.AndroidThreeTen
 import com.saulhdev.feeder.data.account.AccountStorage
 import com.saulhdev.feeder.data.content.FeedPreferences.Companion.prefsModule
 import com.saulhdev.feeder.data.db.NeoFeedDb
+import com.saulhdev.feeder.data.glance.GlanceCardsSource
 import com.saulhdev.feeder.data.repository.ArticleRepository
 import com.saulhdev.feeder.data.repository.SourcesRepository
 import com.saulhdev.feeder.data.source.NewsSourceRegistry
@@ -94,6 +95,7 @@ class NeoApp : MultiDexApplication(), KoinStartup {
         single { get<NeoFeedDb>().feedSourceDao() }
         single { get<NeoFeedDb>().syncQueueDao() }
         singleOf(::ArticleRepository)
+        singleOf(::GlanceCardsSource)
         singleOf(::SourcesRepository)
         singleOf(::SyncRestClient)
         singleOf(::MastodonStorage)
