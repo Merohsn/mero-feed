@@ -360,4 +360,6 @@
     <string name="glance_precip_mm">%1$d mm</string>
     <string name="prayer_badge_next">Next</string>
     <string name="events_in_days_short">%1$dd</string>
+    <string name="import_preview_updates">%1$d titles updated</string>
+    <string name="import_updated_feeds">Updated %1$d titles</string>
 </resources>

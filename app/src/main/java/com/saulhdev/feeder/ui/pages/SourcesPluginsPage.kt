@@ -287,6 +287,14 @@ fun SourcesPluginsPage(
                         text = stringResource(R.string.import_preview_new, plan.newCount),
                         style = MaterialTheme.typography.bodyLarge,
                     )
+                    if (plan.updateCount > 0) {
+                        Text(
+                            text =
+                                stringResource(R.string.import_preview_updates, plan.updateCount),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     if (plan.duplicates > 0) {
                         Text(
                             text =
@@ -339,6 +347,14 @@ fun SourcesPluginsPage(
                             toastMaker.makeToast(
                                 context.getString(R.string.import_added_feeds, result.added)
                             )
+                            if (result.updated > 0) {
+                                toastMaker.makeToast(
+                                    context.getString(
+                                        R.string.import_updated_feeds,
+                                        result.updated,
+                                    )
+                                )
+                            }
                             if (result.failed > 0) {
                                 toastMaker.makeToast(
                                     context.getString(R.string.import_failed_feeds, result.failed)

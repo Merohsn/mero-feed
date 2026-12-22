@@ -42,6 +42,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 import org.koin.java.KoinJavaComponent.inject
+import java.net.URL
 
 class SourcesRepository(db: NeoFeedDb) {
     private val cc = Dispatchers.IO
@@ -62,6 +63,24 @@ class SourcesRepository(db: NeoFeedDb) {
      */
     suspend fun insertSourceQuiet(feed: Feed): Long = withContext(jcc) {
         feedsDao.insert(feed)
+    }
+
+    /**
+     * Gives an existing source the name a re-import carries for it. It is not inserted again and
+     * nothing else about it is touched; the sync that follows re-reads its own image.
+     */
+    suspend fun renameSource(url: URL, title: String, tag: String): Boolean = withContext(jcc) {
+        val existing = feedsDao.getFeedByURL(url) ?: return@withContext false
+        if (existing.title == title && (tag.isEmpty() || existing.tag == tag)) {
+            return@withContext false
+        }
+        feedsDao.update(
+            existing.copy(
+                title = title,
+                tag = if (tag.isNotEmpty()) tag else existing.tag,
+            )
+        )
+        true
     }
 
     suspend fun updateSource(feed: Feed, resync: Boolean = false) {

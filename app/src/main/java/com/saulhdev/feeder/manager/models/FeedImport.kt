@@ -42,15 +42,26 @@ data class ImportCandidate(
     val title: String,
     val url: URL,
     val tag: String = "",
+    /** True when the line named the feed, false when the title is only the host worked out from it. */
+    val hasTitle: Boolean = false,
+)
+
+/** A line that matches a feed already in the app and names it better than it is named now. */
+data class ImportUpdate(
+    val url: URL,
+    val title: String,
+    val tag: String,
 )
 
 /** What a picked file would add, counted without touching the database. */
 data class ImportPlan(
     val candidates: List<ImportCandidate>,
+    val updates: List<ImportUpdate>,
     val duplicates: Int,
     val invalid: Int,
 ) {
     val newCount: Int get() = candidates.size
+    val updateCount: Int get() = updates.size
 }
 
 private data class Parsed(val candidates: List<ImportCandidate>, val invalid: Int)
@@ -70,19 +81,48 @@ suspend fun ContentResolver.readFeedImportPlan(uri: Uri): ImportPlan =
         val dao: FeedSourceDao by inject(FeedSourceDao::class.java)
         val text = readCappedText(uri)
         val parsed = if (looksLikeOpml(text)) parseOpml(text) else parseTextLines(text)
-        val known = dao.loadAllFeeds().mapTo(HashSet()) { normalize(it.url) }
+        val stored = dao.loadAllFeeds().associateBy { normalize(it.url) }
+        val seen = HashSet<String>()
         val fresh = ArrayList<ImportCandidate>(parsed.candidates.size)
+        val updates = ArrayList<ImportUpdate>()
         var duplicates = 0
         for (candidate in parsed.candidates) {
-            if (known.add(normalize(candidate.url))) fresh.add(candidate) else duplicates++
+            val key = normalize(candidate.url)
+            // The same line twice in one file is not a second feed.
+            if (!seen.add(key)) continue
+            val existing = stored[key]
+            if (existing == null) {
+                fresh.add(candidate)
+            } else {
+                duplicates++
+                // Already here, so it is not inserted again, but a line that names it refreshes
+                // the name: importing by bare URL left every row titled with the host.
+                if (candidate.hasTitle &&
+                    candidate.title.isNotBlank() &&
+                    candidate.title != existing.title
+                ) {
+                    updates.add(
+                        ImportUpdate(
+                            url = candidate.url,
+                            title = candidate.title,
+                            tag = candidate.tag,
+                        )
+                    )
+                }
+            }
         }
-        Log.d(TAG, "plan: ${fresh.size} new, $duplicates duplicates, ${parsed.invalid} skipped")
-        ImportPlan(fresh, duplicates, parsed.invalid)
+        Log.d(
+            TAG,
+            "plan: ${fresh.size} new, ${updates.size} to rename, $duplicates already here, " +
+                "${parsed.invalid} skipped",
+        )
+        ImportPlan(fresh, updates, duplicates, parsed.invalid)
     }
 
 /** What an import actually did. */
 data class ImportResult(
     val added: Int,
+    val updated: Int,
     val failed: Int,
     val syncQueued: Boolean,
 )
@@ -117,9 +157,25 @@ suspend fun applyFeedImport(plan: ImportPlan): ImportResult =
                     .getOrDefault(-1L)
             if (id > 0) added++ else failed++
         }
-        val syncQueued = added > 0 && runCatching { requestFeedSync(feedId = ID_ALL) }.isSuccess
-        Log.d(TAG, "added $added feeds, $failed failed, sync queued: $syncQueued")
-        ImportResult(added = added, failed = failed, syncQueued = syncQueued)
+        var updated = 0
+        for (update in plan.updates) {
+            val renamed =
+                runCatching {
+                        repository.renameSource(
+                            url = update.url,
+                            title = update.title,
+                            tag = update.tag,
+                        )
+                    }
+                    .getOrDefault(false)
+            if (renamed) updated++
+        }
+        // One sync for everything stale, which also re-reads each source's own image.
+        val syncQueued =
+            (added > 0 || updated > 0) &&
+                runCatching { requestFeedSync(feedId = ID_ALL) }.isSuccess
+        Log.d(TAG, "added $added, renamed $updated, failed $failed, sync queued: $syncQueued")
+        ImportResult(added = added, updated = updated, failed = failed, syncQueued = syncQueued)
     }
 
 private suspend fun parseOpml(text: String): Parsed {
@@ -139,6 +195,7 @@ private suspend fun parseOpml(text: String): Parsed {
                     title = feed.title.ifBlank { titleFor(url) },
                     url = url,
                     tag = feed.tag,
+                    hasTitle = feed.title.isNotBlank(),
                 )
             )
         }
@@ -179,7 +236,13 @@ private fun parseTextLines(text: String): Parsed {
         if (url == null) {
             invalid++
         } else {
-            candidates.add(ImportCandidate(title.ifBlank { titleFor(url) }, url))
+            candidates.add(
+                ImportCandidate(
+                    title = title.ifBlank { titleFor(url) },
+                    url = url,
+                    hasTitle = title.isNotBlank(),
+                )
+            )
         }
     }
     return Parsed(candidates, invalid)

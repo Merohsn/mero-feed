@@ -1,29 +1,30 @@
 package com.saulhdev.feeder.utils
 
-import androidx.compose.ui.unit.LayoutDirection
 import com.saulhdev.feeder.data.db.models.FeedItem
 
 /**
- * Interleaves the feed page across sources so that one language does not fill the top of the page
- * and the other one fill the bottom.
+ * Shuffles the feed page across sources, so no one channel can own the top of it.
  *
- * The page is ordered by publication time, which is right, but sources do not publish at the same
- * rate: a news feed can put out several articles an hour while another puts out a few a day, and a
- * feed that carries no date at all gives every one of its articles the sync time, so all of them
- * land together. Time order alone therefore reads as one source or one language for a long stretch
- * and then another.
+ * The page is still ordered by publication time in six hour windows, and every article in a newer
+ * window still sits above every article in an older one. Inside a window the order is a shuffle
+ * done per source rather than per article:
  *
- * The mix keeps the page readable as news:
- *  - articles are grouped into windows of [BUCKET_MILLIS] by publication time, and every article
- *    in a newer window still sits above every article in an older one;
- *  - inside a window the languages alternate and, inside a language, the sources alternate, while
- *    each source keeps its own articles in publication order;
- *  - the order of the languages and sources inside a window comes from a hash of the window and
- *    the source id, so it looks shuffled from window to window but is the same every time.
+ *  - each source's own articles for the window are shuffled, so a channel that posted fifteen
+ *    times is not fifteen in a row;
+ *  - the sources themselves are shuffled, so which channel leads changes from window to window;
+ *  - the window is filled by taking one article from every source first, in that shuffled order,
+ *    and only then going back round for the ones that have more.
  *
- * Because the result is a pure function of the articles, a refresh that brings nothing new gives
- * back exactly the same page, and a refresh that brings something new only disturbs the window
- * those articles fall into.
+ * That first pass is the part that answers 168 channels posting at wildly different rates: every
+ * source with anything in the window puts one article into the first N slots, so a channel that
+ * posts once a week lands near the top of its window exactly as often as one that posts hourly.
+ * The remaining articles are then spread by whichever source is furthest behind its own share, so
+ * a busy channel's extras are spaced through the window instead of stacked at the end.
+ *
+ * The order is a pure function of the articles: the seeds come from the window's own number and
+ * the source's id, never from the clock or a random source. So the page is the same on every
+ * render, the same after a scroll and a return, and the same after a refresh that brings nothing
+ * new. A refresh that does bring something new only disturbs the window those articles fall into.
  */
 object FeedMixer {
 
@@ -31,17 +32,15 @@ object FeedMixer {
     const val BUCKET_MILLIS = 6L * 60L * 60L * 1000L
 
     /**
-     * Returns the articles newest first, mixed across languages and sources inside each window.
-     * The input order does not matter. With a single source, or a single window that holds one
-     * article, this is plain reverse-chronological order.
+     * Returns the articles newest first, shuffled across sources inside each window.
+     * With a single source, or a window holding one article, this is plain time order.
      */
     fun mix(items: List<FeedItem>, bucketMillis: Long = BUCKET_MILLIS): List<FeedItem> {
         if (items.size < 2) return items
 
-        val chronological = items.sortedWith(
-            compareByDescending<FeedItem> { it.timeMillis }.thenBy { it.id }
-        )
-        if (bucketMillis <= 0L) return interleaveLanguages(chronological, 0L)
+        val chronological =
+            items.sortedWith(compareByDescending<FeedItem> { it.timeMillis }.thenBy { it.id })
+        if (bucketMillis <= 0L) return mixWindow(chronological, 0L)
 
         val mixed = ArrayList<FeedItem>(chronological.size)
         var start = 0
@@ -53,90 +52,87 @@ object FeedMixer {
             ) {
                 end++
             }
-            mixed += interleaveLanguages(chronological.subList(start, end), bucket)
+            mixed += mixWindow(chronological.subList(start, end), bucket)
             start = end
         }
         return mixed
     }
 
-    /** Alternates the languages of one window, each language already mixed across its sources. */
-    private fun interleaveLanguages(window: List<FeedItem>, bucket: Long): List<FeedItem> {
+    /** One window, shuffled across its sources, one article per source first. */
+    private fun mixWindow(window: List<FeedItem>, bucket: Long): List<FeedItem> {
         if (window.size < 2) return window
 
-        // A source belongs to the language most of its articles are written in, so one source's
-        // articles are never split between the two lanes and always stay in publication order.
         val bySource = window.groupBy { it.feed.id }
-        val sourceLanguage = bySource.mapValues { (_, articles) ->
-            val arabic = articles.count { languageKey(it) == RTL }
-            if (arabic * 2 >= articles.size) RTL else LTR
+        if (bySource.size == 1) {
+            return shuffledBySeed(window, seedOf(bucket, 1L))
         }
 
-        val byLanguage = bySource.entries
-            .groupBy { sourceLanguage[it.key] ?: LTR }
-            .entries
-            .sortedBy { shuffleKey(bucket, it.key) }
-            .map { (_, sources) ->
-                interleave(sources.sortedBy { shuffleKey(bucket, it.key) }.map { it.value }, bucket)
-            }
-        return interleave(byLanguage, bucket)
-    }
+        // Each source's own articles for this window, shuffled on its own seed.
+        val lanes =
+            bySource.entries
+                .sortedBy { it.key }
+                .map { (sourceId, articles) -> shuffledBySeed(articles, seedOf(bucket, sourceId)) }
 
-    /**
-     * Walks the lanes in step so that each lane is spread evenly across the whole run instead of
-     * being spent in one go: the lane that is furthest behind (smallest share of its articles
-     * used) goes next, and a lane that runs out simply drops out. Two lanes of equal size
-     * alternate; a lane with twice as many articles appears twice as often. The spacing of a lane
-     * is nudged by a hash of the window so the page does not fall into a visible rhythm, without
-     * changing the share each lane gets.
-     */
-    private fun <T> interleave(lanes: List<List<T>>, bucket: Long): List<T> {
-        if (lanes.size < 2) return lanes.firstOrNull().orEmpty()
+        // And the sources themselves, shuffled, so the channel that leads changes every window.
+        val laneOrder = shuffledBySeed(lanes.indices.toList(), seedOf(bucket, 7L))
 
-        val total = lanes.sumOf { it.size }
+        val out = ArrayList<FeedItem>(window.size)
         val taken = IntArray(lanes.size)
-        val pass = DoubleArray(lanes.size)
-        val step = DoubleArray(lanes.size) { 1.0 / lanes[it].size }
-        val mixed = ArrayList<T>(total)
 
-        while (mixed.size < total) {
+        // First pass: one from every source that has anything here.
+        for (index in laneOrder) {
+            out.add(lanes[index][0])
+            taken[index] = 1
+        }
+
+        // Then the rest, taken from whichever source is furthest behind its own share, so a busy
+        // channel's remaining articles are spaced out rather than run together.
+        val step = DoubleArray(lanes.size) { 1.0 / lanes[it].size }
+        val pass = DoubleArray(lanes.size) { step[it] }
+        while (out.size < window.size) {
             var next = -1
             for (i in lanes.indices) {
                 if (taken[i] >= lanes[i].size) continue
                 if (next == -1 || pass[i] < pass[next]) next = i
             }
             if (next == -1) break
-            mixed += lanes[next][taken[next]]
-            val nudge = fraction(shuffleKey(bucket, next * 1000003L + taken[next]))
+            out.add(lanes[next][taken[next]])
             taken[next]++
-            pass[next] += step[next] * (1.0 - NUDGE + 2.0 * NUDGE * nudge)
+            pass[next] += step[next]
         }
-        return mixed
+        return out
     }
 
-    /**
-     * Arabic script against everything else, using the same test the card uses for its layout
-     * direction. A source is put in the lane most of its articles fall in.
-     */
-    private fun languageKey(item: FeedItem): Long {
-        val text = item.contentTitle.ifBlank { item.article.plainSnippet }
-        return if (textDirectionFor(text) == LayoutDirection.Rtl) RTL else LTR
+    /** Fisher-Yates over a copy, driven by a seed of our own so nothing depends on timing. */
+    private fun <T> shuffledBySeed(items: List<T>, seed: Long): List<T> {
+        if (items.size < 2) return items
+        val out = items.toMutableList()
+        var state = if (seed == 0L) 0x2545F4914F6CDD1DL else seed
+        for (i in out.size - 1 downTo 1) {
+            state = nextState(state)
+            val j = ((state ushr 1) % (i + 1)).toInt()
+            val held = out[i]
+            out[i] = out[j]
+            out[j] = held
+        }
+        return out
     }
 
-    /** The low bits of a hash as a number in [0, 1), used to nudge the spacing of a lane. */
-    private fun fraction(hash: Long): Double = ((hash ushr 11) and 0xfffffL).toDouble() / 1048576.0
+    /** xorshift64: small, deterministic, and the same on every device. */
+    private fun nextState(seed: Long): Long {
+        var x = seed
+        x = x xor (x shl 13)
+        x = x xor (x ushr 7)
+        x = x xor (x shl 17)
+        return if (x == 0L) 0x2545F4914F6CDD1DL else x
+    }
 
-    /** A stable, well-scattered number for a window and a lane, so the order never changes. */
-    private fun shuffleKey(bucket: Long, lane: Long): Long {
-        var z = bucket * -0x61c8864680b583ebL + lane * -0x7a1435957f0e2b3dL + 0x5deece66dL
+    /** A stable, well-scattered seed for a window and a source. */
+    private fun seedOf(bucket: Long, source: Long): Long {
+        var z = bucket * -0x61c8864680b583ebL + source * -0x7a1435957f0e2b3dL + 0x5deece66dL
         z = (z xor (z ushr 30)) * -0x40a7b892e31b1a47L
         z = (z xor (z ushr 27)) * -0x6b2fb644ecceee15L
         // Keep it positive so the ordering is the same wherever it is read.
         return (z xor (z ushr 31)) and Long.MAX_VALUE
     }
-
-    /** How far the spacing between one lane's cards may drift from even, as a share of a step. */
-    private const val NUDGE = 0.3
-
-    private const val RTL = 1L
-    private const val LTR = 2L
 }

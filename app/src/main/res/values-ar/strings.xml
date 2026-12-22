@@ -176,4 +176,6 @@
     <string name="glance_precip_mm">%1$d مم</string>
     <string name="prayer_badge_next">التالي</string>
     <string name="events_in_days_short">%1$d ي</string>
+    <string name="import_preview_updates">%1$d عنوان تم تحديثه</string>
+    <string name="import_updated_feeds">تم تحديث %1$d عنواناً</string>
 </resources>
