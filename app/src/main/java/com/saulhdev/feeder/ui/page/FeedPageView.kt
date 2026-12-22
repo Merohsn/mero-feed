@@ -30,6 +30,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.appcompat.view.ContextThemeWrapper
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -110,8 +111,25 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
 
     private var pageTheme: SparseIntArray = CardTheme.defaultLightThemeColors
 
+    /**
+     * The context every part of the page is inflated with.
+     *
+     * The launcher's window hands over a context made from the service's configuration, which
+     * carries no Material theme, and Material views refuse to inflate under a theme that is not
+     * Material: that is what crashed the pane. Inflating the page with the app's own theme fixes
+     * it for every Material view inside, including the ones the list creates later, because they
+     * inherit the context of the views they are added to.
+     */
+    private val inflaterContext: Context = ContextThemeWrapper(context, R.style.AppTheme)
+
     init {
-        LayoutInflater.from(context).inflate(R.layout.view_feed_page, this, true)
+        LayoutInflater.from(inflaterContext).inflate(R.layout.view_feed_page, this, true)
+        // The page itself takes the focus on open, so the search field does not pull the keyboard
+        // up when the app or the pane appears. It takes focus when he taps it, and not before.
+        findViewById<View>(R.id.feed_page_root).apply {
+            isFocusableInTouchMode = true
+            requestFocus()
+        }
         pageTheme = themeForPrefs()
         initHeader()
         initSearchBar()
@@ -244,7 +262,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         }
 
         findViewById<MaterialButton>(R.id.header_filter).setOnClickListener {
-            FilterBottomSheet.show(context, true)
+            FilterBottomSheet.show(inflaterContext, true)
         }
 
         findViewById<MaterialButton>(R.id.header_settings).setOnClickListener { anchor ->
@@ -333,6 +351,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
             }
         )
         clear.setOnClickListener { searchInput.setText("") }
+        searchInput.clearFocus()
     }
 
     private fun initWeather() {
@@ -448,7 +467,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
     }
 
     private fun renderGlanceCards(cards: List<GlanceCard>) {
-        val inflater = LayoutInflater.from(context)
+        val inflater = LayoutInflater.from(inflaterContext)
         cardsContainer.removeAllViews()
         for (card in cards) {
             val view = inflater.inflate(R.layout.overlay_glance_card, cardsContainer, false)

@@ -102,7 +102,9 @@ class OverlayView(val context: Context) :
         getWindow().setBackgroundDrawable(color.toDrawable())
         setPanelBackgroundEnabled(false)
 
-        page = FeedPageView(this)
+        // The context this controller was made with comes from the service's configuration and has
+        // no Material theme, so the page is given one that does.
+        page = FeedPageView(ContextThemeWrapper(this, R.style.AppTheme))
         page.setPageTheme(themeHolder.currentTheme)
         mainContainer.addView(
             page,
