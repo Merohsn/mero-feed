@@ -21,6 +21,22 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
@@ -32,13 +48,17 @@ import com.saulhdev.feeder.MainActivity
 import com.saulhdev.feeder.NeoApp
 import com.saulhdev.feeder.R
 import com.saulhdev.feeder.data.content.FeedPreferences
+import com.saulhdev.feeder.data.db.models.FeedItem
 import com.saulhdev.feeder.data.entity.MenuItem
 import com.saulhdev.feeder.data.weather.WeatherCode
 import com.saulhdev.feeder.data.weather.WeatherRepository
 import com.saulhdev.feeder.data.weather.WeatherState
 import com.saulhdev.feeder.manager.localrss.SyncRestClient
+import com.saulhdev.feeder.ui.components.GlanceCardsRow
+import com.saulhdev.feeder.ui.components.NewsSearchBar
 import com.saulhdev.feeder.ui.feed.FeedAdapter
 import com.saulhdev.feeder.ui.navigation.Routes
+import com.saulhdev.feeder.ui.theme.AppTheme
 import com.saulhdev.feeder.ui.theme.CardTheme
 import com.saulhdev.feeder.ui.theme.OverlayThemeHolder
 import com.saulhdev.feeder.ui.views.AbstractFloatingView
@@ -46,6 +66,8 @@ import com.saulhdev.feeder.ui.views.DialogMenu
 import com.saulhdev.feeder.ui.views.FilterBottomSheet
 import com.saulhdev.feeder.ui.weather.WeatherDialogHelper
 import com.saulhdev.feeder.utils.Android
+import com.saulhdev.feeder.utils.crash.CrashReporter
+import com.saulhdev.feeder.utils.matchesQuery
 import com.saulhdev.feeder.utils.LinearLayoutManagerWrapper
 import com.saulhdev.feeder.utils.extensions.isDark
 import com.saulhdev.feeder.utils.extensions.safeStartActivity
@@ -83,6 +105,17 @@ class OverlayView(val context: Context) :
     private lateinit var rootView: View
     private lateinit var adapter: FeedAdapter
 
+    // What the pane holds right now: both lists as they arrive, the text in the search field, and
+    // the counts the card row shows. The list is filtered from these, with the same predicate the
+    // app's page uses, so a word that finds a story in one finds it in the other.
+    private var latestArticles: List<FeedItem> = emptyList()
+    private var latestBookmarks: List<FeedItem> = emptyList()
+    private var query: String = ""
+    private val queryState = mutableStateOf("")
+    private val unreadCountState = mutableStateOf(0)
+    private val savedCountState = mutableStateOf(0)
+    private var composeOwners: OverlayComposeOwners? = null
+
     private val closeSystemDialogsReceiver =
         object : BroadcastReceiver() {
             override fun onReceive(c: Context?, intent: Intent?) {
@@ -119,15 +152,29 @@ class OverlayView(val context: Context) :
         initRecyclerView()
         initHeader()
         initWeather()
+        initComposeStrip()
 
         syncScope.launch {
             viewModel.articleListState.collect { state ->
-                if (!bookmarkVisible) {
-                    mainScope.launch {
-                        adapter.replace(state.articles)
+                mainScope.launch {
+                    latestArticles = state.articles
+                    unreadCountState.value = state.articles.count { !it.article.isRead }
+                    if (!bookmarkVisible) {
+                        renderList()
                         rootView
                             .findViewById<SwipeRefreshLayout>(R.id.swipe_to_refresh)
                             .isRefreshing = state.isSyncing
+                    }
+                }
+            }
+        }
+        syncScope.launch {
+            viewModel.bookmarksState.collect { state ->
+                mainScope.launch {
+                    latestBookmarks = state.bookmarkedArticles
+                    savedCountState.value = state.bookmarkedArticles.size
+                    if (bookmarkVisible) {
+                        renderList()
                     }
                 }
             }
@@ -181,6 +228,10 @@ class OverlayView(val context: Context) :
         applyPanelBackground()
         updateStubUi()
         adapter.setTheme(themeHolder.currentTheme)
+        // The search field and the card row are Compose, so they are redrawn with the new theme.
+        if (composeOwners != null) {
+            initComposeStrip()
+        }
     }
 
     private fun applyPanelBackground(opacity: Float = prefs.overlayTransparency.getValue()) {
@@ -393,17 +444,7 @@ class OverlayView(val context: Context) :
             bookmarkVisible = !bookmarkVisible
             toggleButton.isChecked = bookmarkVisible
             updateToggleColor(toggleButton, bookmarkVisible)
-            bookmarkCollectJob = mainScope.launch {
-                if (bookmarkVisible) {
-                    viewModel.bookmarksState.collect {
-                        adapter.replace(it.bookmarkedArticles)
-                    }
-                } else {
-                    viewModel.articleListState.collect {
-                        adapter.replace(it.articles)
-                    }
-                }
-            }
+            renderList()
         }
 
         rootView.findViewById<MaterialButton>(R.id.header_filter).apply {
@@ -455,6 +496,8 @@ class OverlayView(val context: Context) :
 
     override fun onDestroy() {
         bookmarkCollectJob?.cancel()
+        composeOwners?.stop()
+        composeOwners = null
         syncScope.cancel()
         mainScope.cancel()
         try {
@@ -486,7 +529,79 @@ class OverlayView(val context: Context) :
         adapter = FeedAdapter()
         adapter.setTheme(themeHolder.currentTheme)
         rootView.findViewById<RecyclerView>(R.id.recycler).adapter = adapter
+        renderList()
         refreshNotifications()
+    }
+
+    /** Draws whichever list the pane is showing, through the search the field holds. */
+    private fun renderList() {
+        val source = if (bookmarkVisible) latestBookmarks else latestArticles
+        val needle = query.trim()
+        adapter.replace(if (needle.isEmpty()) source else source.filter { it.matchesQuery(needle) })
+    }
+
+    /**
+     * The search field and the card row, drawn by the same composables the app's page uses, in a
+     * Compose host inside the overlay.
+     *
+     * The pane used to show the weather card and then straight into the stories, because it is
+     * built from views and those two pieces only existed in the app's Compose page. Rather than
+     * write a second copy of them here, the page's own composables are hosted. Nothing else about
+     * the pane changes: the header, the weather card, the list, its refresh and the menu stay as
+     * they are.
+     *
+     * A window like this one has no activity behind it, so the lifecycle, saved state and view
+     * model owners Compose expects are attached to the host views. If that fails on some build,
+     * the two pieces are hidden and the pane keeps working as it did, rather than going blank.
+     */
+    private fun initComposeStrip() {
+        val searchHost = rootView.findViewById<ComposeView>(R.id.overlay_search_host) ?: return
+        val cardsHost = rootView.findViewById<ComposeView>(R.id.overlay_cards_host) ?: return
+        val themePref = prefs.appTheme.getValue()
+        runCatching {
+            if (composeOwners == null) {
+                val owners = OverlayComposeOwners()
+                owners.start()
+                composeOwners = owners
+                for (host in listOf(searchHost, cardsHost)) {
+                    host.setViewTreeLifecycleOwner(owners)
+                    host.setViewTreeSavedStateRegistryOwner(owners)
+                    host.setViewTreeViewModelStoreOwner(owners)
+                }
+            }
+            searchHost.setContent {
+                AppTheme(themePref) {
+                    NewsSearchBar(
+                        query = queryState.value,
+                        onQueryChange = {
+                            queryState.value = it
+                            query = it
+                            renderList()
+                        },
+                        modifier =
+                            Modifier.padding(
+                                start = 8.dp,
+                                end = 8.dp,
+                                top = 4.dp,
+                                bottom = 4.dp,
+                            ),
+                    )
+                }
+            }
+            cardsHost.setContent {
+                AppTheme(themePref) {
+                    GlanceCardsRow(
+                        unreadCount = unreadCountState.value,
+                        savedCount = savedCountState.value,
+                        modifier = Modifier.padding(vertical = 4.dp),
+                    )
+                }
+            }
+        }.onFailure { error ->
+            CrashReporter.note("overlay search and cards unavailable: ${error.message}")
+            searchHost.visibility = View.GONE
+            cardsHost.visibility = View.GONE
+        }
     }
 
     private fun refreshNotifications() {
@@ -606,5 +721,35 @@ class OverlayView(val context: Context) :
             MenuItem(R.drawable.ic_gear, R.string.title_settings, 2, "config"),
             MenuItem(R.drawable.ic_power, R.string.action_restart, 2, "restart"),
         )
+    }
+}
+
+/**
+ * The owners Compose looks for on the view tree. An overlay window has no activity behind it, so
+ * there is nothing above the host view to provide them.
+ */
+private class OverlayComposeOwners :
+    LifecycleOwner,
+    ViewModelStoreOwner,
+    SavedStateRegistryOwner {
+    private val lifecycleRegistry = LifecycleRegistry(this)
+    private val savedStateController = SavedStateRegistryController.create(this)
+
+    override val lifecycle: Lifecycle
+        get() = lifecycleRegistry
+
+    override val viewModelStore = ViewModelStore()
+
+    override val savedStateRegistry: SavedStateRegistry
+        get() = savedStateController.savedStateRegistry
+
+    fun start() {
+        savedStateController.performAttach()
+        lifecycleRegistry.currentState = Lifecycle.State.RESUMED
+    }
+
+    fun stop() {
+        lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
+        viewModelStore.clear()
     }
 }

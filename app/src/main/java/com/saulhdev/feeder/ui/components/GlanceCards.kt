@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -202,7 +203,9 @@ private fun GlanceCard(
     badge: String? = null,
 ) {
     Card(
-        modifier = modifier.width(168.dp).height(93.dp),
+        // A minimum rather than a fixed height: a two line label grows the card instead of
+        // clipping it, which matters at a large system font.
+        modifier = modifier.width(168.dp).heightIn(min = 93.dp),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -220,7 +223,7 @@ private fun GlanceCard(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
@@ -243,7 +246,9 @@ private fun GlanceCard(
                         text = secondary,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        // The prayer card puts the place name here, and half a place name is
+                        // worse than a taller card.
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(bottom = 2.dp),
                     )

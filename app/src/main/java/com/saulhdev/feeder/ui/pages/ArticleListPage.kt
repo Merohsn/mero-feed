@@ -90,6 +90,7 @@ import com.saulhdev.feeder.ui.icons.phosphor.Power
 import com.saulhdev.feeder.ui.weather.WeatherWidget
 import com.saulhdev.feeder.utils.extensions.koinNeoViewModel
 import com.saulhdev.feeder.utils.extensions.launchView
+import com.saulhdev.feeder.utils.matchesQuery
 import com.saulhdev.feeder.utils.openLinkInCustomTab
 import com.saulhdev.feeder.viewmodels.ArticleListViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -153,11 +154,7 @@ fun ArticleListPage(
             if (needle.isEmpty()) {
                 state.articles
             } else {
-                state.articles.filter { article ->
-                    article.contentTitle.contains(needle, ignoreCase = true) ||
-                        article.article.plainSnippet.contains(needle, ignoreCase = true) ||
-                        article.feedTitle.contains(needle, ignoreCase = true)
-                }
+                state.articles.filter { it.matchesQuery(needle) }
             }
         }
 
