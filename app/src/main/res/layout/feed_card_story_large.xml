@@ -28,13 +28,11 @@
     android:id="@+id/card_story"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_story_card"
+    android:background="?attr/selectableItemBackground"
     android:clickable="true"
-    android:clipToOutline="true"
     android:focusable="true"
-    android:foreground="?attr/selectableItemBackground"
     android:orientation="vertical"
-    android:layout_marginBottom="20dp">
+    android:paddingBottom="20dp">
 
     <ImageView
         android:id="@+id/story_pic"
