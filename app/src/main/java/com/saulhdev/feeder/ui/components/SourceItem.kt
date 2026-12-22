@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -38,14 +41,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.saulhdev.feeder.R
 import com.saulhdev.feeder.data.db.models.Feed
+import com.saulhdev.feeder.ui.icons.Phosphor
+import com.saulhdev.feeder.ui.icons.phosphor.TrashSimple
 
+/**
+ * One source in the list.
+ *
+ * When [selected] is not null the list is in selection mode: the row shows a tick box instead of
+ * the on/off switch, and tapping it ticks it. Outside selection mode it shows the switch and, when
+ * [onDelete] is given, a bin so one source can be removed without opening it.
+ */
 @Composable
 fun SourceItem(
     source: Feed,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    selected: Boolean? = null,
+    onDelete: ((Feed) -> Unit)? = null,
     onSwitch: (Feed) -> Unit = {},
     onClick: (Feed) -> Unit = {},
 ) {
@@ -56,8 +72,13 @@ fun SourceItem(
     val backgroundColor by
         animateColorAsState(
             targetValue =
-                if (isEnabled) MaterialTheme.colorScheme.surfaceContainerHighest
-                else MaterialTheme.colorScheme.surfaceContainerLowest,
+                if (selected == true) {
+                    MaterialTheme.colorScheme.secondaryContainer
+                } else if (isEnabled) {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLowest
+                },
             label = "backgroundColor",
         )
 
@@ -81,15 +102,31 @@ fun SourceItem(
                     thickness = 1.dp,
                 )
                 Spacer(modifier = Modifier.width(12.dp))
-                Switch(
-                    checked = isEnabled,
-                    enabled = enabled,
-                    colors = SwitchDefaults.colors(uncheckedBorderColor = Color.Transparent),
-                    onCheckedChange = {
-                        enable(!isEnabled)
-                        onSwitch(source)
-                    },
-                )
+                if (selected != null) {
+                    Checkbox(
+                        checked = selected,
+                        onCheckedChange = { onClick(source) },
+                    )
+                } else {
+                    if (onDelete != null) {
+                        IconButton(onClick = { onDelete(source) }) {
+                            Icon(
+                                imageVector = Phosphor.TrashSimple,
+                                contentDescription = stringResource(R.string.action_delete),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = isEnabled,
+                        enabled = enabled,
+                        colors = SwitchDefaults.colors(uncheckedBorderColor = Color.Transparent),
+                        onCheckedChange = {
+                            enable(!isEnabled)
+                            onSwitch(source)
+                        },
+                    )
+                }
             }
         },
     )

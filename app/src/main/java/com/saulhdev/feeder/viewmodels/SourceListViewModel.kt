@@ -2,6 +2,7 @@ package com.saulhdev.feeder.viewmodels
 
 import androidx.lifecycle.viewModelScope
 import com.saulhdev.feeder.data.db.models.Feed
+import java.io.File
 import com.saulhdev.feeder.data.repository.SourcesRepository
 import com.saulhdev.feeder.utils.extensions.NeoViewModel
 import com.saulhdev.feeder.utils.sloppyLinkToStrictURL
@@ -43,6 +44,13 @@ class SourceListViewModel(private val feedsRepo: SourcesRepository) : NeoViewMod
     fun updateFeed(source: Feed, enable: Boolean) {
         viewModelScope.launch {
             feedsRepo.updateSource(source, enable)
+        }
+    }
+
+    fun deleteFeeds(ids: List<Long>, filesDir: File) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            feedsRepo.deleteSources(ids, filesDir)
         }
     }
 

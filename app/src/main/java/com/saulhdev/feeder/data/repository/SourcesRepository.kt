@@ -26,6 +26,7 @@ import com.saulhdev.feeder.data.db.models.Feed
 import com.saulhdev.feeder.manager.localrss.FeedSyncer
 import com.saulhdev.feeder.manager.localrss.requestFeedSync
 import com.saulhdev.feeder.manager.models.scheduleFullTextParse
+import com.saulhdev.feeder.utils.blobFile
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +43,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 import org.koin.java.KoinJavaComponent.inject
+import java.io.File
 import java.net.URL
 
 class SourcesRepository(db: NeoFeedDb) {
@@ -49,6 +51,7 @@ class SourcesRepository(db: NeoFeedDb) {
     private val jcc = Dispatchers.IO + SupervisorJob()
     private val scope = CoroutineScope(Dispatchers.IO) + CoroutineName("FeedSourceRepository")
     private val feedsDao = db.feedSourceDao()
+    private val articlesDao = db.feedArticleDao()
     private val workManager: WorkManager by inject(WorkManager::class.java)
 
     suspend fun insertSource(feed: Feed) = withContext(jcc) {
@@ -172,6 +175,30 @@ class SourcesRepository(db: NeoFeedDb) {
     fun deleteFeed(feedId: Long) {
         scope.launch {
             feedsDao.deleteFeedById(feedId)
+        }
+    }
+
+    /**
+     * Deletes the given sources, and their articles with them.
+     *
+     * The article rows go on their own, because the table cascades on the source's id. Their
+     * stored text does not, so it is removed here as well; otherwise every deleted source would
+     * leave its articles' files behind on the phone with nothing pointing at them. This is what
+     * the confirmation says, and it is the same whether one source goes or twenty.
+     */
+    suspend fun deleteSources(feedIds: List<Long>, filesDir: File) = withContext(jcc) {
+        for (feedId in feedIds) {
+            val articles =
+                runCatching { articlesDao.loadArticles(feedId) }.getOrDefault(emptyList())
+            for (article in articles) {
+                runCatching {
+                    val file = blobFile(itemId = article.uuid, filesDir = filesDir)
+                    if (file.isFile) {
+                        file.delete()
+                    }
+                }
+            }
+            runCatching { feedsDao.deleteFeedById(feedId) }
         }
     }
 }
