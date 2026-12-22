@@ -61,8 +61,12 @@ class SourcesRepository(
 
     suspend fun insertSource(feed: Feed) = withContext(jcc) {
         val id = feedsDao.insert(feed)
-        if (id > 0) requestFeedSync(id)
-        id
+        // The insert ignores a duplicate address and reports -1. The stored row is the source
+        // then, so return its id: a caller that attaches articles to the returned id must never
+        // be given one that does not exist.
+        val sourceId = if (id > 0) id else feedsDao.getFeedByURL(feed.url)?.id
+        if (sourceId != null && sourceId > 0) requestFeedSync(sourceId)
+        sourceId ?: id
     }
 
     /**
@@ -70,7 +74,10 @@ class SourcesRepository(
      * then asks for one sync, instead of one background job per line.
      */
     suspend fun insertSourceQuiet(feed: Feed): Long = withContext(jcc) {
-        feedsDao.insert(feed)
+        val id = feedsDao.insert(feed)
+        // Same as above: an address already stored is a source that is already there, not a
+        // failure to add it.
+        if (id > 0) id else feedsDao.getFeedByURL(feed.url)?.id ?: id
     }
 
     /**

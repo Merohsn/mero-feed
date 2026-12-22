@@ -116,7 +116,8 @@ class MainActivity : ComponentActivity() {
         // A deep link request needs a uri or extras. A plain launch, and an activity recreated
         // after the process died, can carry neither, and asking for one anyway throws inside
         // composition. Neither is a deep link, so there is nothing to match.
-        if (intent.data == null && intent.extras.isNullOrEmpty()) return null
+        val extras = intent.extras
+        if (intent.data == null && (extras == null || extras.keySet().isEmpty())) return null
         val request = runCatching { DeepLinkRequest(intent) }.getOrNull() ?: return null
         val matched = runCatching {
             deepLinkMatchers.mapNotNull { it.match(request) }.maxOrNull()

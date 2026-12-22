@@ -111,7 +111,7 @@ suspend fun ContentResolver.exportBookmarks(
         val exportData = BookmarksExportContainer(
             version = 1,
             exportDate = Clock.System.now().toEpochMilliseconds(),
-            articles = bookmarkedItems.map { it.toBookmarkedExport() }
+            articles = bookmarkedItems.mapNotNull { it.toBookmarkedExport() }
         )
 
         val json = Json {

@@ -31,7 +31,16 @@ data class BookmarksExportContainer(
     val articles: List<BookmarkedArticleExport>
 )
 
-fun FeedItem.toBookmarkedExport(): BookmarkedArticleExport {
+/**
+ * Null when the article's source is gone.
+ *
+ * The export's only way to place an article back on import is the address of its source, so an
+ * entry without one could not be restored to anything, and an empty address could match the
+ * wrong source. Such an article is left out of the export instead; its row is deleted along with
+ * the source anyway.
+ */
+fun FeedItem.toBookmarkedExport(): BookmarkedArticleExport? {
+    val source = feed ?: return null
     return BookmarkedArticleExport(
         uuid = article.uuid,
         guid = article.guid,
@@ -46,7 +55,7 @@ fun FeedItem.toBookmarkedExport(): BookmarkedArticleExport {
         link = article.link,
         categories = article.categories,
         pinned = article.pinned,
-        feedUrl = feed.url.toString(),
+        feedUrl = source.url.toString(),
     )
 }
 
