@@ -1,0 +1,515 @@
+/*
+ * This file is part of Mero Feed, a fork of Neo Feed.
+ * Copyright (c) 2026   Mero Feed contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package com.saulhdev.feeder.ui.page
+
+import android.content.Context
+import android.util.SparseIntArray
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.floatingactionbutton.FloatingActionButton
+import com.saulhdev.feeder.MainActivity
+import com.saulhdev.feeder.NeoApp
+import com.saulhdev.feeder.R
+import com.saulhdev.feeder.data.content.FeedPreferences
+import com.saulhdev.feeder.data.db.models.FeedItem
+import com.saulhdev.feeder.data.entity.MenuItem
+import com.saulhdev.feeder.data.glance.GlanceCard
+import com.saulhdev.feeder.data.glance.GlanceCardsSource
+import com.saulhdev.feeder.data.weather.WeatherCode
+import com.saulhdev.feeder.data.weather.WeatherRepository
+import com.saulhdev.feeder.data.weather.WeatherState
+import com.saulhdev.feeder.manager.localrss.SyncRestClient
+import com.saulhdev.feeder.ui.feed.FeedAdapter
+import com.saulhdev.feeder.ui.navigation.Routes
+import com.saulhdev.feeder.ui.theme.CardTheme
+import com.saulhdev.feeder.ui.views.DialogMenu
+import com.saulhdev.feeder.ui.views.FilterBottomSheet
+import com.saulhdev.feeder.ui.weather.WeatherDialogHelper
+import com.saulhdev.feeder.utils.LinearLayoutManagerWrapper
+import com.saulhdev.feeder.utils.extensions.safeStartActivity
+import com.saulhdev.feeder.utils.matchesQuery
+import com.saulhdev.feeder.viewmodels.ArticleListViewModel
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
+import org.koin.core.component.KoinComponent
+import org.koin.java.KoinJavaComponent.inject
+import kotlin.math.roundToInt
+
+/**
+ * The feed page: header, search, weather card, the card row, the stories, the empty state, the
+ * refresh and the way back to the top.
+ *
+ * This is the page in both places it appears. The app shows it inside its own screen and the
+ * launcher's side pane shows the same view in its window, so the two cannot drift: there is one
+ * header, one search, one row of cards and one list, and both hosts draw them.
+ *
+ * Everything the page needs comes from the same view model, repositories and preferences the app
+ * already uses, so a story marked read in one place is read in the other.
+ */
+class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
+    private val viewModel: ArticleListViewModel by inject(ArticleListViewModel::class.java)
+    private val syncClient: SyncRestClient by inject(SyncRestClient::class.java)
+    private val weatherRepo: WeatherRepository by inject(WeatherRepository::class.java)
+    private val glanceSource: GlanceCardsSource by inject(GlanceCardsSource::class.java)
+    private val prefs: FeedPreferences by inject()
+
+    private val pageScope = CoroutineScope(Dispatchers.IO) + CoroutineName("FeedPageView")
+    private val mainScope = CoroutineScope(Dispatchers.Main)
+
+    private lateinit var adapter: FeedAdapter
+    private lateinit var recyclerView: RecyclerView
+    private lateinit var emptyState: View
+    private lateinit var searchInput: EditText
+    private lateinit var cardsContainer: LinearLayout
+    private lateinit var titleView: TextView
+    private lateinit var fab: FloatingActionButton
+
+    // What the page holds right now: both lists as they arrive, the text in the search field and
+    // whether it is showing saved stories. The list is filtered from these.
+    private var latestArticles: List<FeedItem> = emptyList()
+    private var latestBookmarks: List<FeedItem> = emptyList()
+    private var query: String = ""
+    private var bookmarkVisible = false
+    private var bookmarkJob: Job? = null
+    private var syncing = false
+
+    private var pageTheme: SparseIntArray = CardTheme.defaultLightThemeColors
+
+    init {
+        LayoutInflater.from(context).inflate(R.layout.view_feed_page, this, true)
+        pageTheme = themeForPrefs()
+        initHeader()
+        initSearchBar()
+        initWeather()
+        initGlanceRow()
+        initList()
+        initInsets()
+
+        pageScope.launch {
+            viewModel.articleListState.collect { state ->
+                mainScope.launch {
+                    latestArticles = state.articles
+                    syncing = state.isSyncing
+                    refreshGlanceRow()
+                    if (!bookmarkVisible) {
+                        renderList()
+                    }
+                    swipe().isRefreshing = state.isSyncing
+                }
+            }
+        }
+        pageScope.launch {
+            viewModel.bookmarksState.collect { state ->
+                mainScope.launch {
+                    latestBookmarks = state.bookmarkedArticles
+                    refreshGlanceRow()
+                    if (bookmarkVisible) {
+                        renderList()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun swipe(): SwipeRefreshLayout = findViewById(R.id.swipe_to_refresh)
+
+    private fun themeForPrefs(): SparseIntArray {
+        val theme = prefs.appTheme.getValue()
+        return when {
+            theme.nightMode == AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM && theme.blackOnDark ->
+                CardTheme.getThemeBySystem(context, true)
+
+            theme.nightMode == AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM ->
+                CardTheme.getThemeBySystem(context, false)
+
+            theme.nightMode == AppCompatDelegate.MODE_NIGHT_YES && theme.blackOnDark ->
+                CardTheme.defaultBlackThemeColors
+
+            theme.nightMode == AppCompatDelegate.MODE_NIGHT_YES ->
+                CardTheme.defaultDarkThemeColors
+
+            else -> CardTheme.defaultLightThemeColors
+        }
+    }
+
+    /** Lets a host with its own palette, the launcher's pane, hand it to the cards. */
+    fun setPageTheme(theme: SparseIntArray) {
+        pageTheme = theme
+        if (::adapter.isInitialized) {
+            adapter.setTheme(theme)
+            applyThemeToChrome()
+            refreshGlanceRow()
+        }
+    }
+
+    fun refresh() {
+        pageScope.launch { syncClient.syncAllFeeds() }
+    }
+
+    /** Insets the page's own bars, so both hosts leave the system bars alone in the same way. */
+    fun applyInsets(top: Int, bottom: Int, left: Int, right: Int) {
+        if (!::recyclerView.isInitialized) return
+        findViewById<View>(R.id.app_bar)?.updatePadding(top = top)
+        recyclerView?.updatePadding(left = left, right = right, bottom = bottom)
+        fab?.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+            val density = context.resources.displayMetrics.density
+            bottomMargin = (64 * density).toInt() + bottom
+            rightMargin = (24 * density).toInt() + right
+        }
+    }
+
+    /**
+     * The page leaves room for the system bars itself, so it is right in the app's screen and in
+     * the launcher's window without either host arranging it.
+     */
+    private fun initInsets() {
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(this) { _, windowInsets ->
+            val bars =
+                windowInsets.getInsets(
+                    androidx.core.view.WindowInsetsCompat.Type.systemBars() or
+                        androidx.core.view.WindowInsetsCompat.Type.displayCutout()
+                )
+            applyInsets(bars.top, bars.bottom, bars.left, bars.right)
+            windowInsets
+        }
+        addOnAttachStateChangeListener(
+            object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    androidx.core.view.ViewCompat.requestApplyInsets(v)
+                }
+
+                override fun onViewDetachedFromWindow(v: View) {}
+            }
+        )
+    }
+
+    fun destroy() {
+        bookmarkJob?.cancel()
+        pageScope.cancel()
+        mainScope.cancel()
+    }
+
+    private fun initHeader() {
+        titleView = findViewById(R.id.header_title)
+        titleView.text = context.getString(R.string.app_name)
+        applyThemeToChrome()
+
+        val toggle = findViewById<MaterialButton>(R.id.header_bookmark)
+        toggle.isChecked = bookmarkVisible
+        toggle.setOnClickListener {
+            bookmarkJob?.cancel()
+            bookmarkVisible = !bookmarkVisible
+            toggle.isChecked = bookmarkVisible
+            updateToggleColor(toggle, bookmarkVisible)
+            titleView.text =
+                context.getString(
+                    if (bookmarkVisible) R.string.title_bookmarks else R.string.app_name
+                )
+            renderList()
+        }
+
+        findViewById<MaterialButton>(R.id.header_filter).setOnClickListener {
+            FilterBottomSheet.show(context, true)
+        }
+
+        findViewById<MaterialButton>(R.id.header_settings).setOnClickListener { anchor ->
+            openMenu(anchor)
+        }
+    }
+
+    private fun applyThemeToChrome() {
+        val textColor = pageTheme.get(CardTheme.Colors.TEXT_COLOR_PRIMARY.ordinal)
+        if (::titleView.isInitialized) {
+            titleView.setTextColor(textColor)
+        }
+        findViewById<MaterialButton>(R.id.header_settings).iconTint =
+            android.content.res.ColorStateList.valueOf(textColor)
+        findViewById<MaterialButton>(R.id.header_filter).iconTint =
+            android.content.res.ColorStateList.valueOf(textColor)
+        findViewById<MaterialButton>(R.id.header_bookmark).iconTint =
+            android.content.res.ColorStateList.valueOf(textColor)
+    }
+
+    private fun updateToggleColor(button: MaterialButton, isChecked: Boolean) {
+        val backgroundTint =
+            if (isChecked) {
+                androidx.core.content.ContextCompat.getColor(context, R.color.md_theme_primary)
+            } else {
+                android.graphics.Color.TRANSPARENT
+            }
+        button.backgroundTintList = android.content.res.ColorStateList.valueOf(backgroundTint)
+    }
+
+    private fun openMenu(anchor: View) {
+        val popup = DialogMenu(anchor)
+        popup.show(menuItems()) {
+            popup.dismiss()
+            when (it.id) {
+                "config" -> mainScope.launch {
+                    anchor.context.safeStartActivity(
+                        MainActivity.navigateIntent(anchor.context, "${Routes.MAIN}/1")
+                    )
+                }
+
+                "reload" -> {
+                    recyclerView.recycledViewPool.clear()
+                    refresh()
+                }
+
+                "restart" -> {
+                    val application: NeoApp by inject(NeoApp::class.java)
+                    application.restart(false)
+                }
+            }
+        }
+    }
+
+    private fun menuItems(): List<MenuItem> =
+        listOf(
+            MenuItem(R.drawable.ic_arrow_clockwise, R.string.action_reload, 0, "reload"),
+            MenuItem(R.drawable.ic_gear, R.string.title_settings, 2, "config"),
+            MenuItem(R.drawable.ic_power, R.string.action_restart, 2, "restart"),
+        )
+
+    private fun initSearchBar() {
+        searchInput = findViewById(R.id.overlay_search_input)
+        val clear = findViewById<ImageButton>(R.id.overlay_search_clear)
+        searchInput.addTextChangedListener(
+            object : android.text.TextWatcher {
+                override fun beforeTextChanged(
+                    text: CharSequence?,
+                    start: Int,
+                    count: Int,
+                    after: Int,
+                ) = Unit
+
+                override fun onTextChanged(
+                    text: CharSequence?,
+                    start: Int,
+                    before: Int,
+                    count: Int,
+                ) = Unit
+
+                override fun afterTextChanged(text: android.text.Editable?) {
+                    query = text?.toString().orEmpty()
+                    clear.visibility = if (query.isEmpty()) View.GONE else View.VISIBLE
+                    renderList()
+                }
+            }
+        )
+        clear.setOnClickListener { searchInput.setText("") }
+    }
+
+    private fun initWeather() {
+        val weatherView = findViewById<View>(R.id.weather_card) ?: return
+
+        pageScope.launch {
+            prefs.weatherProvider.get().collect { enabled ->
+                mainScope.launch {
+                    weatherView.visibility = if (enabled) View.VISIBLE else View.GONE
+                }
+            }
+        }
+
+        pageScope.launch {
+            weatherRepo.weatherState.collect { state ->
+                mainScope.launch {
+                    refreshGlanceRow()
+                    if (!prefs.weatherProvider.getValue()) {
+                        weatherView.visibility = View.GONE
+                        return@launch
+                    }
+                    when (state) {
+                        is WeatherState.Success -> {
+                            val weather = state.weather
+                            weatherView.visibility = View.VISIBLE
+                            weatherView.findViewById<TextView>(R.id.weather_city_text)?.text =
+                                weather.cityName
+                            weatherView.findViewById<TextView>(R.id.weather_range_text)?.text =
+                                context.getString(
+                                    R.string.weather_max_min,
+                                    "${weather.maxTemp.roundToInt()}${weather.unit}",
+                                    "${weather.minTemp.roundToInt()}${weather.unit}",
+                                )
+                            weatherView
+                                .findViewById<ImageView>(R.id.weather_condition_icon)
+                                ?.setImageResource(
+                                    WeatherCode.getIconRes(weather.weatherCode, weather.isDay)
+                                )
+                            weatherView.findViewById<TextView>(R.id.weather_temp_text)?.text =
+                                "${weather.temperature.roundToInt()}${weather.unit}"
+                            weatherView
+                                .findViewById<TextView>(R.id.weather_desc_text)
+                                ?.setText(WeatherCode.getDescriptionRes(weather.weatherCode))
+                            weatherView.findViewById<TextView>(R.id.weather_humidity_text)?.text =
+                                "${weather.humidity}%"
+                            weatherView.findViewById<TextView>(R.id.weather_wind_text)?.text =
+                                "${weather.windSpeed.roundToInt()} km/h"
+                            weatherView.findViewById<View>(R.id.weather_progress)?.visibility =
+                                View.GONE
+                            weatherView.setOnClickListener {
+                                WeatherDialogHelper.showDetails(context, weather, weatherView)
+                            }
+                        }
+
+                        is WeatherState.Loading -> {
+                            if (weatherView.visibility == View.VISIBLE) {
+                                weatherView.findViewById<View>(R.id.weather_progress)?.visibility =
+                                    View.VISIBLE
+                            }
+                        }
+
+                        is WeatherState.Error -> {
+                            weatherView.findViewById<View>(R.id.weather_progress)?.visibility =
+                                View.GONE
+                            weatherView.setOnClickListener {
+                                weatherRepo.refreshWeather(force = true)
+                            }
+                        }
+
+                        is WeatherState.LocationPermissionRequired -> {
+                            weatherView.visibility = View.VISIBLE
+                            weatherView
+                                .findViewById<TextView>(R.id.weather_city_text)
+                                ?.setText(R.string.weather_location_permission_required)
+                            weatherView.findViewById<TextView>(R.id.weather_temp_text)?.text = "--"
+                            weatherView
+                                .findViewById<TextView>(R.id.weather_desc_text)
+                                ?.setText(R.string.weather_enable_location)
+                            weatherView.findViewById<View>(R.id.weather_progress)?.visibility =
+                                View.GONE
+                            weatherView.setOnClickListener {
+                                val intent =
+                                    android.content.Intent(context, MainActivity::class.java).apply {
+                                        flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                                    }
+                                context.startActivity(intent)
+                            }
+                        }
+
+                        is WeatherState.Idle -> {
+                            weatherRepo.refreshWeather(false)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun initGlanceRow() {
+        cardsContainer = findViewById(R.id.feed_cards_container)
+        refreshGlanceRow()
+    }
+
+    private fun refreshGlanceRow() {
+        if (!::cardsContainer.isInitialized) return
+        pageScope.launch {
+            val unread = latestArticles.count { !it.article.isRead }
+            val cards =
+                runCatching { glanceSource.cards(unread, latestBookmarks.size) }
+                    .getOrDefault(emptyList())
+            mainScope.launch { renderGlanceCards(cards) }
+        }
+    }
+
+    private fun renderGlanceCards(cards: List<GlanceCard>) {
+        val inflater = LayoutInflater.from(context)
+        cardsContainer.removeAllViews()
+        for (card in cards) {
+            val view = inflater.inflate(R.layout.overlay_glance_card, cardsContainer, false)
+            view.findViewById<TextView>(R.id.glance_card_label).text = card.label
+            val badge = view.findViewById<TextView>(R.id.glance_card_badge)
+            if (card.badge == null) {
+                badge.visibility = View.GONE
+            } else {
+                badge.text = card.badge
+                badge.visibility = View.VISIBLE
+            }
+            view.findViewById<TextView>(R.id.glance_card_value).text = card.value
+            val secondary = view.findViewById<TextView>(R.id.glance_card_secondary)
+            if (card.secondary == null) {
+                secondary.visibility = View.GONE
+            } else {
+                secondary.text = card.secondary
+                secondary.visibility = View.VISIBLE
+            }
+            cardsContainer.addView(view)
+        }
+    }
+
+    private fun initList() {
+        recyclerView = findViewById(R.id.recycler)
+        emptyState = findViewById(R.id.feed_empty_state)
+        fab = findViewById(R.id.button_return_to_top)
+
+        adapter = FeedAdapter()
+        adapter.setTheme(pageTheme)
+        recyclerView.apply {
+            layoutManager = LinearLayoutManagerWrapper(context, LinearLayoutManager.VERTICAL, false)
+            adapter = this@FeedPageView.adapter
+        }
+
+        fab.setOnClickListener {
+            fab.visibility = View.GONE
+            recyclerView.smoothScrollToPosition(0)
+        }
+        recyclerView.addOnScrollListener(
+            object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                    val first =
+                        (recyclerView.layoutManager as LinearLayoutManager)
+                            .findFirstCompletelyVisibleItemPosition()
+                    fab.visibility = if (first > 5) View.VISIBLE else View.GONE
+                }
+            }
+        )
+        swipe().setOnRefreshListener {
+            recyclerView.recycledViewPool.clear()
+            refresh()
+        }
+    }
+
+    /** Draws whichever list the page is showing, through the search the field holds. */
+    private fun renderList() {
+        val source = if (bookmarkVisible) latestBookmarks else latestArticles
+        val needle = query.trim()
+        val shown = if (needle.isEmpty()) source else source.filter { it.matchesQuery(needle) }
+        adapter.replace(shown)
+        emptyState.visibility = if (shown.isEmpty() && !syncing) View.VISIBLE else View.GONE
+    }
+}

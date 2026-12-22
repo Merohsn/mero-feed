@@ -1,107 +1,74 @@
+/*
+ * This file is part of Neo Feed
+ * Copyright (c) 2024   NeoApplications Team
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as
+ *  published by the Free Software Foundation, either version 3 of the
+ *  License, or (at your option) any later version.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ */
+
 package com.saulhdev.feeder.manager.service
 
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
-import android.util.Log
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
-import android.widget.ImageButton
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.view.ContextThemeWrapper
-import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.updateLayoutParams
-import androidx.core.view.updatePadding
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.libraries.gsa.d.a.OverlayController
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.card.MaterialCardView
-import com.google.android.material.floatingactionbutton.FloatingActionButton
-import com.saulhdev.feeder.MainActivity
 import com.saulhdev.feeder.NeoApp
 import com.saulhdev.feeder.R
 import com.saulhdev.feeder.data.content.FeedPreferences
-import com.saulhdev.feeder.data.db.models.FeedItem
-import com.saulhdev.feeder.data.glance.GlanceCard
-import com.saulhdev.feeder.data.glance.GlanceCardsSource
-import com.saulhdev.feeder.data.entity.MenuItem
-import com.saulhdev.feeder.data.weather.WeatherCode
 import com.saulhdev.feeder.data.weather.WeatherRepository
-import com.saulhdev.feeder.data.weather.WeatherState
-import com.saulhdev.feeder.manager.localrss.SyncRestClient
-import com.saulhdev.feeder.ui.feed.FeedAdapter
-import com.saulhdev.feeder.ui.navigation.Routes
+import com.saulhdev.feeder.ui.page.FeedPageView
 import com.saulhdev.feeder.ui.theme.CardTheme
 import com.saulhdev.feeder.ui.theme.OverlayThemeHolder
 import com.saulhdev.feeder.ui.views.AbstractFloatingView
-import com.saulhdev.feeder.ui.views.DialogMenu
-import com.saulhdev.feeder.ui.views.FilterBottomSheet
-import com.saulhdev.feeder.ui.weather.WeatherDialogHelper
-import com.saulhdev.feeder.utils.Android
-import com.saulhdev.feeder.utils.matchesQuery
-import com.saulhdev.feeder.utils.LinearLayoutManagerWrapper
 import com.saulhdev.feeder.utils.extensions.isDark
-import com.saulhdev.feeder.utils.extensions.safeStartActivity
 import com.saulhdev.feeder.utils.extensions.setCustomTheme
-import com.saulhdev.feeder.viewmodels.ArticleListViewModel
-import kotlinx.coroutines.CoroutineName
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.plus
 import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 import org.koin.java.KoinJavaComponent.inject
-import kotlin.math.roundToInt
 
+/**
+ * The launcher's side pane.
+ *
+ * The pane is a window with no activity behind it, so this class owns only what belongs to the
+ * window: its background and transparency, the system bar insets, the panel's back handling and
+ * the bridge the launcher talks to. What the pane shows is [FeedPageView], the same view the app
+ * shows on its feed screen, so the two are the same page rather than two that look alike.
+ */
 class OverlayView(val context: Context) :
     OverlayController(context, R.style.AppTheme, R.style.WindowTheme),
     KoinComponent,
     OverlayBridge.OverlayBridgeCallback {
     private lateinit var themeHolder: OverlayThemeHolder
-    private val syncScope = CoroutineScope(Dispatchers.IO) + CoroutineName("NeoFeedSync")
-    private val mainScope = CoroutineScope(Dispatchers.Main)
-    private val viewModel: ArticleListViewModel by inject(ArticleListViewModel::class.java)
-    private val articles: SyncRestClient by inject(SyncRestClient::class.java)
+    private val prefs: FeedPreferences by inject(FeedPreferences::class.java)
     private val weatherRepo: WeatherRepository by inject(WeatherRepository::class.java)
-    val prefs: FeedPreferences by inject()
 
     var bookmarkVisible = false
-    private var bookmarkCollectJob: Job? = null
     private var pendingCloseOnResume = false
     private var drawerPanelBackgroundEnabled = false
 
     private lateinit var rootView: View
-    private lateinit var adapter: FeedAdapter
-
-    // What the pane holds right now: both lists as they arrive, the text in the search field, and
-    // the counts the card row shows. The list is filtered from these, with the same predicate the
-    // app's page uses, so a word that finds a story in one finds it in the other.
-    private var latestArticles: List<FeedItem> = emptyList()
-    private var latestBookmarks: List<FeedItem> = emptyList()
-    private var query: String = ""
-
-    private lateinit var searchInput: EditText
-    private lateinit var cardsContainer: LinearLayout
-    private val glanceSource: GlanceCardsSource by inject(GlanceCardsSource::class.java)
+    private lateinit var page: FeedPageView
 
     private val closeSystemDialogsReceiver =
         object : BroadcastReceiver() {
@@ -118,7 +85,7 @@ class OverlayView(val context: Context) :
         rootView =
             View.inflate(
                 ContextThemeWrapper(this, R.style.AppTheme),
-                R.layout.overlay_layout,
+                R.layout.overlay_window,
                 this.container,
             )
         val mainContainer = rootView.findViewById<ViewGroup>(R.id.overlay_root)
@@ -135,45 +102,18 @@ class OverlayView(val context: Context) :
         getWindow().setBackgroundDrawable(color.toDrawable())
         setPanelBackgroundEnabled(false)
 
-        initInsets()
-        initRecyclerView()
-        initHeader()
-        initWeather()
-        initSearchBar()
-        initGlanceRow()
+        page = FeedPageView(this)
+        page.setPageTheme(themeHolder.currentTheme)
+        mainContainer.addView(
+            page,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
 
-        syncScope.launch {
-            viewModel.articleListState.collect { state ->
-                mainScope.launch {
-                    latestArticles = state.articles
-                    refreshGlanceRow()
-                    if (!bookmarkVisible) {
-                        renderList()
-                        rootView
-                            .findViewById<SwipeRefreshLayout>(R.id.swipe_to_refresh)
-                            .isRefreshing = state.isSyncing
-                    }
-                }
-            }
-        }
-        syncScope.launch {
-            viewModel.bookmarksState.collect { state ->
-                mainScope.launch {
-                    latestBookmarks = state.bookmarkedArticles
-                    refreshGlanceRow()
-                    if (bookmarkVisible) {
-                        renderList()
-                    }
-                }
-            }
-        }
-        syncScope.launch {
-            prefs.appTheme.get().collect { theme ->
-                mainScope.launch {
-                    applyNewTheme()
-                }
-            }
-        }
+        initInsets()
+
         NeoApp.bridge.setCallback(this)
 
         val filter = IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)
@@ -214,8 +154,9 @@ class OverlayView(val context: Context) :
     private fun updateTheme() {
         setUpdatedTheme()
         applyPanelBackground()
-        updateStubUi()
-        adapter.setTheme(themeHolder.currentTheme)
+        if (::page.isInitialized) {
+            page.setPageTheme(themeHolder.currentTheme)
+        }
     }
 
     private fun applyPanelBackground(opacity: Float = prefs.overlayTransparency.getValue()) {
@@ -251,39 +192,6 @@ class OverlayView(val context: Context) :
         setCustomTheme()
     }
 
-    private fun updateStubUi() {
-        val theme =
-            if (themeHolder.currentTheme.get(CardTheme.Colors.OVERLAY_BG.ordinal).isDark())
-                CardTheme.defaultDarkThemeColors
-            else CardTheme.defaultLightThemeColors
-        rootView.findViewById<MaterialButton>(R.id.header_settings).iconTint =
-            ColorStateList.valueOf(theme.get(CardTheme.Colors.TEXT_COLOR_PRIMARY.ordinal))
-
-        rootView.findViewById<MaterialButton>(R.id.header_filter).iconTint =
-            ColorStateList.valueOf(theme.get(CardTheme.Colors.TEXT_COLOR_PRIMARY.ordinal))
-
-        rootView.findViewById<MaterialButton>(R.id.header_bookmark).iconTint =
-            ColorStateList.valueOf(theme.get(CardTheme.Colors.TEXT_COLOR_PRIMARY.ordinal))
-
-        rootView
-            .findViewById<TextView>(R.id.header_title)
-            .setTextColor(theme.get(CardTheme.Colors.TEXT_COLOR_PRIMARY.ordinal))
-
-        val cardBg = themeHolder.currentTheme.get(CardTheme.Colors.CARD_BG.ordinal)
-        val textPrimary = theme.get(CardTheme.Colors.TEXT_COLOR_PRIMARY.ordinal)
-        val textSecondary = theme.get(CardTheme.Colors.TEXT_COLOR_SECONDARY.ordinal)
-        val weatherCard = rootView.findViewById<MaterialCardView>(R.id.weather_card)
-        weatherCard?.let { card ->
-            card.setCardBackgroundColor(cardBg)
-            card.findViewById<TextView>(R.id.weather_city_text)?.setTextColor(textPrimary)
-            card.findViewById<TextView>(R.id.weather_temp_text)?.setTextColor(textPrimary)
-            card.findViewById<TextView>(R.id.weather_desc_text)?.setTextColor(textSecondary)
-            card.findViewById<TextView>(R.id.weather_range_text)?.setTextColor(textSecondary)
-            card.findViewById<TextView>(R.id.weather_humidity_text)?.setTextColor(textSecondary)
-            card.findViewById<TextView>(R.id.weather_wind_text)?.setTextColor(textSecondary)
-        }
-    }
-
     private fun getStatusBarHeight(): Int {
         val resourceId = context.resources.getIdentifier("status_bar_height", "dimen", "android")
         return if (resourceId > 0) context.resources.getDimensionPixelSize(resourceId) else 0
@@ -296,26 +204,13 @@ class OverlayView(val context: Context) :
     }
 
     private fun applyInsets(statusBarTop: Int, navBarBottom: Int, left: Int = 0, right: Int = 0) {
-        val top = maxOf(statusBarTop, getStatusBarHeight())
-        val bottom = maxOf(navBarBottom, getNavigationBarHeight())
-        val density = context.resources.displayMetrics.density
-
-        rootView.findViewById<View>(R.id.app_bar)?.updatePadding(top = top)
-
-        rootView
-            .findViewById<RecyclerView>(R.id.recycler)
-            ?.updatePadding(
-                left = left,
-                right = right,
-                bottom = bottom,
-            )
-
-        rootView.findViewById<FloatingActionButton>(R.id.button_return_to_top)?.let { fab ->
-            fab.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                bottomMargin = (64 * density).toInt() + bottom
-                rightMargin = (24 * density).toInt() + right
-            }
-        }
+        if (!::page.isInitialized) return
+        page.applyInsets(
+            maxOf(statusBarTop, getStatusBarHeight()),
+            maxOf(navBarBottom, getNavigationBarHeight()),
+            left,
+            right,
+        )
     }
 
     private fun initInsets() {
@@ -341,147 +236,10 @@ class OverlayView(val context: Context) :
         )
     }
 
-    private fun initRecyclerView() {
-        val recyclerView = rootView.findViewById<RecyclerView>(R.id.recycler)
-        val buttonReturnToTop =
-            rootView.findViewById<FloatingActionButton>(R.id.button_return_to_top).apply {
-                visibility = View.GONE
-                setOnClickListener {
-                    visibility = View.GONE
-                    recyclerView.smoothScrollToPosition(0)
-                }
-            }
-
-        rootView.findViewById<SwipeRefreshLayout>(R.id.swipe_to_refresh).setOnRefreshListener {
-            rootView.findViewById<RecyclerView>(R.id.recycler).recycledViewPool.clear()
-            refreshNotifications()
-        }
-
-        adapter = FeedAdapter()
-        recyclerView.apply {
-            layoutManager = LinearLayoutManagerWrapper(context, LinearLayoutManager.VERTICAL, false)
-            adapter = this@OverlayView.adapter
-        }
-
-        recyclerView.addOnScrollListener(
-            object : RecyclerView.OnScrollListener() {
-                override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                    super.onScrolled(recyclerView, dx, dy)
-                    if (
-                        (recyclerView.layoutManager as LinearLayoutManager)
-                            .findFirstCompletelyVisibleItemPosition() < 5
-                    ) {
-                        buttonReturnToTop.visibility = View.GONE
-                    } else if (
-                        (recyclerView.layoutManager as LinearLayoutManager)
-                            .findFirstCompletelyVisibleItemPosition() > 5
-                    ) {
-                        buttonReturnToTop.visibility = View.VISIBLE
-                    }
-                }
-            }
-        )
-    }
-
-    private fun updateToggleColor(button: MaterialButton, isChecked: Boolean) {
-        val context = button.context
-        val darkTheme = themeHolder.currentTheme.get(CardTheme.Colors.OVERLAY_BG.ordinal).isDark()
-        val a14 = Android.sdk(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-        val a12 = Android.sdk(Build.VERSION_CODES.S)
-        val backgroundTint =
-            when {
-                !isChecked -> Color.TRANSPARENT
-
-                a14 && darkTheme ->
-                    ContextCompat.getColor(
-                        context,
-                        android.R.color.system_on_primary_container_dark,
-                    )
-
-                a14 ->
-                    ContextCompat.getColor(
-                        context,
-                        android.R.color.system_primary_container_light,
-                    )
-
-                a12 ->
-                    ContextCompat.getColor(
-                        context,
-                        android.R.color.system_accent1_400,
-                    )
-
-                else ->
-                    ContextCompat.getColor(
-                        context,
-                        R.color.md_theme_primary,
-                    )
-            }
-        button.backgroundTintList = ColorStateList.valueOf(backgroundTint)
-    }
-
-    private fun initHeader() {
-        val toggleButton = rootView.findViewById<MaterialButton>(R.id.header_bookmark)
-
-        updateToggleColor(toggleButton, bookmarkVisible)
-        toggleButton.setOnClickListener {
-            bookmarkCollectJob?.cancel()
-            bookmarkVisible = !bookmarkVisible
-            toggleButton.isChecked = bookmarkVisible
-            updateToggleColor(toggleButton, bookmarkVisible)
-            renderList()
-        }
-
-        rootView.findViewById<MaterialButton>(R.id.header_filter).apply {
-            setOnClickListener {
-                if (AbstractFloatingView.isAnyOpen()) {
-                    AbstractFloatingView.closeAllOpenViews(context)
-                    return@setOnClickListener
-                } else {
-                    FilterBottomSheet.show(context, true)
-                }
-            }
-        }
-
-        rootView.findViewById<MaterialButton>(R.id.header_settings).apply {
-            setOnClickListener {
-                openMenu(it)
-            }
-        }
-    }
-
-    private fun openMenu(view: View) {
-        val popup = DialogMenu(view)
-        popup.show(createMenuList()) {
-            popup.dismiss()
-            when (it.id) {
-                "config" -> {
-                    mainScope.launch {
-                        view.context.safeStartActivity(
-                            MainActivity.navigateIntent(
-                                view.context,
-                                "${Routes.MAIN}/1",
-                            )
-                        )
-                    }
-                }
-
-                "reload" -> {
-                    rootView.findViewById<RecyclerView>(R.id.recycler).recycledViewPool.clear()
-                    refreshNotifications()
-                }
-
-                "restart" -> {
-                    val application: NeoApp by inject(NeoApp::class.java)
-                    application.restart(false)
-                }
-            }
-        }
-    }
-
     override fun onDestroy() {
-        bookmarkCollectJob?.cancel()
-        syncScope.cancel()
-        mainScope.cancel()
+        if (::page.isInitialized) {
+            page.destroy()
+        }
         try {
             context.unregisterReceiver(closeSystemDialogsReceiver)
         } catch (_: Exception) {}
@@ -490,9 +248,6 @@ class OverlayView(val context: Context) :
     }
 
     override fun onClientMessage(action: String) {
-        if (prefs.debugging.getValue()) {
-            Log.d("OverlayView", "New message by OverlayBridge: $action")
-        }
         if (action == "openContentView") {
             pendingCloseOnResume = true
         }
@@ -507,224 +262,6 @@ class OverlayView(val context: Context) :
         applyPanelBackground(value)
     }
 
-    override fun applyCompactCard(value: Boolean) {
-        adapter = FeedAdapter()
-        adapter.setTheme(themeHolder.currentTheme)
-        rootView.findViewById<RecyclerView>(R.id.recycler).adapter = adapter
-        renderList()
-        refreshNotifications()
-    }
-
-    /** Draws whichever list the pane is showing, through the search the field holds. */
-    private fun renderList() {
-        val source = if (bookmarkVisible) latestBookmarks else latestArticles
-        val needle = query.trim()
-        adapter.replace(if (needle.isEmpty()) source else source.filter { it.matchesQuery(needle) })
-    }
-
-    /**
-     * The pane's search field. It filters the list the pane already holds, through the same
-     * predicate the app's page uses, so a word that finds a story in one finds it in the other.
-     */
-    private fun initSearchBar() {
-        searchInput = rootView.findViewById(R.id.overlay_search_input)
-        val clear = rootView.findViewById<ImageButton>(R.id.overlay_search_clear)
-        searchInput.addTextChangedListener(
-            object : TextWatcher {
-                override fun beforeTextChanged(
-                    text: CharSequence?,
-                    start: Int,
-                    count: Int,
-                    after: Int,
-                ) = Unit
-
-                override fun onTextChanged(
-                    text: CharSequence?,
-                    start: Int,
-                    before: Int,
-                    count: Int,
-                ) = Unit
-
-                override fun afterTextChanged(text: Editable?) {
-                    query = text?.toString().orEmpty()
-                    clear.visibility = if (query.isEmpty()) View.GONE else View.VISIBLE
-                    renderList()
-                }
-            }
-        )
-        clear.setOnClickListener { searchInput.setText("") }
-    }
-
-    /**
-     * The row of cards above the stories.
-     *
-     * The cards are views here rather than the app page's composables, because this window has no
-     * activity for a Compose host to attach to. What each card says comes from
-     * [GlanceCardsSource], which the app's row reads as well, so the words and the numbers are
-     * worked out in one place and only drawn twice.
-     */
-    private fun initGlanceRow() {
-        cardsContainer = rootView.findViewById(R.id.overlay_cards_container)
-        refreshGlanceRow()
-        syncScope.launch {
-            weatherRepo.weatherState.collect {
-                mainScope.launch { refreshGlanceRow() }
-            }
-        }
-    }
-
-    private fun refreshGlanceRow() {
-        syncScope.launch {
-            val unread = latestArticles.count { !it.article.isRead }
-            val cards =
-                runCatching { glanceSource.cards(unread, latestBookmarks.size) }
-                    .getOrDefault(emptyList())
-            mainScope.launch { renderGlanceCards(cards) }
-        }
-    }
-
-    private fun renderGlanceCards(cards: List<GlanceCard>) {
-        if (!::cardsContainer.isInitialized) return
-        val inflater = android.view.LayoutInflater.from(context)
-        cardsContainer.removeAllViews()
-        for (card in cards) {
-            val view = inflater.inflate(R.layout.overlay_glance_card, cardsContainer, false)
-            view.findViewById<TextView>(R.id.glance_card_label).text = card.label
-            val badge = view.findViewById<TextView>(R.id.glance_card_badge)
-            if (card.badge == null) {
-                badge.visibility = View.GONE
-            } else {
-                badge.text = card.badge
-                badge.visibility = View.VISIBLE
-            }
-            view.findViewById<TextView>(R.id.glance_card_value).text = card.value
-            val secondary = view.findViewById<TextView>(R.id.glance_card_secondary)
-            if (card.secondary == null) {
-                secondary.visibility = View.GONE
-            } else {
-                secondary.text = card.secondary
-                secondary.visibility = View.VISIBLE
-            }
-            cardsContainer.addView(view)
-        }
-    }
-
-    private fun refreshNotifications() {
-        syncScope.launch {
-            articles.syncAllFeeds()
-        }
-    }
-
-    private fun initWeather() {
-        val weatherView = rootView.findViewById<View>(R.id.weather_card) ?: return
-
-        syncScope.launch {
-            prefs.weatherProvider.get().collect { enabled ->
-                mainScope.launch {
-                    weatherView.visibility = if (enabled) View.VISIBLE else View.GONE
-                }
-            }
-        }
-
-        syncScope.launch {
-            weatherRepo.weatherState.collect { state ->
-                mainScope.launch {
-                    if (!prefs.weatherProvider.getValue()) {
-                        weatherView.visibility = View.GONE
-                        return@launch
-                    }
-
-                    when (state) {
-                        is WeatherState.Success -> {
-                            weatherView.visibility = View.VISIBLE
-                            val weather = state.weather
-                            weatherView.findViewById<TextView>(R.id.weather_city_text)?.text =
-                                weather.cityName
-                            weatherView.findViewById<TextView>(R.id.weather_range_text)?.text =
-                                context.getString(
-                                    R.string.weather_max_min,
-                                    "${weather.maxTemp.roundToInt()}${weather.unit}",
-                                    "${weather.minTemp.roundToInt()}${weather.unit}",
-                                )
-                            weatherView
-                                .findViewById<ImageView>(R.id.weather_condition_icon)
-                                ?.setImageResource(
-                                    WeatherCode.getIconRes(weather.weatherCode, weather.isDay)
-                                )
-                            weatherView.findViewById<TextView>(R.id.weather_temp_text)?.text =
-                                "${weather.temperature.roundToInt()}${weather.unit}"
-                            weatherView
-                                .findViewById<TextView>(R.id.weather_desc_text)
-                                ?.setText(WeatherCode.getDescriptionRes(weather.weatherCode))
-                            weatherView.findViewById<TextView>(R.id.weather_humidity_text)?.text =
-                                "${weather.humidity}%"
-                            weatherView.findViewById<TextView>(R.id.weather_wind_text)?.text =
-                                "${weather.windSpeed.roundToInt()} km/h"
-                            weatherView.findViewById<View>(R.id.weather_progress)?.visibility =
-                                View.GONE
-
-                            weatherView.setOnClickListener {
-                                WeatherDialogHelper.showDetails(
-                                    this@OverlayView,
-                                    weather,
-                                    weatherView,
-                                )
-                            }
-                        }
-
-                        is WeatherState.Loading -> {
-                            if (weatherView.visibility == View.VISIBLE) {
-                                weatherView.findViewById<View>(R.id.weather_progress)?.visibility =
-                                    View.VISIBLE
-                            }
-                        }
-
-                        is WeatherState.Error -> {
-                            weatherView.findViewById<View>(R.id.weather_progress)?.visibility =
-                                View.GONE
-                            weatherView.setOnClickListener {
-                                weatherRepo.refreshWeather(force = true)
-                            }
-                        }
-
-                        is WeatherState.LocationPermissionRequired -> {
-                            weatherView.visibility = View.VISIBLE
-                            weatherView
-                                .findViewById<TextView>(R.id.weather_city_text)
-                                ?.setText(R.string.weather_location_permission_required)
-                            weatherView.findViewById<TextView>(R.id.weather_temp_text)?.text = "--"
-                            weatherView
-                                .findViewById<TextView>(R.id.weather_desc_text)
-                                ?.setText(R.string.weather_enable_location)
-                            weatherView.findViewById<TextView>(R.id.weather_range_text)?.text = ""
-                            weatherView.findViewById<TextView>(R.id.weather_humidity_text)?.text =
-                                "--"
-                            weatherView.findViewById<TextView>(R.id.weather_wind_text)?.text = "--"
-                            weatherView.findViewById<View>(R.id.weather_progress)?.visibility =
-                                View.GONE
-                            weatherView.setOnClickListener {
-                                val intent =
-                                    Intent(context, MainActivity::class.java).apply {
-                                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                    }
-                                context.startActivity(intent)
-                            }
-                        }
-
-                        is WeatherState.Idle -> {
-                            weatherRepo.refreshWeather(false)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private fun createMenuList(): List<MenuItem> {
-        return listOf(
-            MenuItem(R.drawable.ic_arrow_clockwise, R.string.action_reload, 0, "reload"),
-            MenuItem(R.drawable.ic_gear, R.string.title_settings, 2, "config"),
-            MenuItem(R.drawable.ic_power, R.string.action_restart, 2, "restart"),
-        )
-    }
+    /** The card style is the page's own now; the pane no longer keeps a second adapter. */
+    override fun applyCompactCard(value: Boolean) = Unit
 }
