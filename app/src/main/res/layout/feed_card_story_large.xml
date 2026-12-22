@@ -1,119 +1,157 @@
-<?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+<?xml version="1.0" encoding="utf-8"?><!--
+  ~ This file is part of Neo Feed
+  ~ Copyright (c) 2024   NeoApplications Team
+  ~
+  ~  This program is free software: you can redistribute it and/or modify
+  ~  it under the terms of the GNU General Public License as
+  ~  published by the Free Software Foundation, either version 3 of the
+  ~  License, or (at your option) any later version.
+  ~
+  ~  This program is distributed in the hope that it will be useful,
+  ~  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  ~  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  ~  GNU General Public License for more details.
+  ~
+  ~  You should have received a copy of the GNU General Public License
+  ~  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+  ~
+  -->
+
+<!-- A story laid out the way the Google feed lays one out: the picture runs the full width of
+     the screen with square corners, the headline sits under it at 16dp, a two line snippet with
+     "See more" under that, and a source row of icon, source, time and the three actions. There is
+     no card behind it: the cards are separated by the gap at the bottom of this view, so the page
+     reads as one column of stories rather than a stack of boxes. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/card_story"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_margin="8dp"
-    app:contentPadding="8dp">
+    android:background="?attr/selectableItemBackground"
+    android:clickable="true"
+    android:focusable="true"
+    android:orientation="vertical"
+    android:paddingBottom="20dp">
 
-    <androidx.constraintlayout.widget.ConstraintLayout
+    <ImageView
+        android:id="@+id/story_pic"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content">
+        android:layout_height="240dp"
+        android:contentDescription="@string/news_image_text"
+        android:scaleType="centerCrop"
+        tools:src="@tools:sample/backgrounds/scenic" />
 
-        <com.google.android.material.imageview.ShapeableImageView
-            android:id="@+id/story_pic"
-            android:layout_width="match_parent"
-            android:layout_height="240dp"
-            android:contentDescription="@string/news_image_text"
-            android:scaleType="centerCrop"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
-            app:shapeAppearanceOverlay="@style/RoundShapeAppearance"
-            tools:src="@tools:sample/backgrounds/scenic" />
+    <LinearLayout
+        android:id="@+id/content"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="4dp">
 
-        <LinearLayout
-            android:id="@+id/content"
+        <com.google.android.material.textview.MaterialTextView
+            android:id="@+id/story_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_gravity="bottom"
-            android:orientation="vertical"
-            app:layout_constraintTop_toBottomOf="@+id/story_pic">
+            android:ellipsize="end"
+            android:maxLines="3"
+            android:textAppearance="?attr/textAppearanceTitleLarge"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            tools:text="Story title" />
+
+        <com.google.android.material.textview.MaterialTextView
+            android:id="@+id/story_summary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textColor="?android:attr/textColorSecondary"
+            tools:text="A two line summary of the story, cut off where the card runs out of room." />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.google.android.material.imageview.ShapeableImageView
+                android:id="@+id/story_favicon"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:contentDescription="@null"
+                android:scaleType="centerCrop"
+                app:shapeAppearanceOverlay="@style/CircleShapeAppearance" />
 
             <com.google.android.material.textview.MaterialTextView
-                android:id="@+id/story_title"
-                android:layout_width="match_parent"
+                android:id="@+id/story_source"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:maxLines="5"
-                android:textAppearance="?textAppearanceTitleMedium"
-                android:textStyle="bold"
-                tools:text="Story Title" />
-
-            <com.google.android.material.textview.MaterialTextView
-                android:id="@+id/story_summary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginStart="8dp"
                 android:ellipsize="end"
-                android:maxLines="5"
-                android:textAppearance="?textAppearanceBodySmall"
-                android:textColor="?android:textColorSecondary"
-                android:textSize="12sp"
-                tools:text="Story Text" />
+                android:maxLines="1"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                tools:text="Extra News" />
 
-            <androidx.appcompat.widget.LinearLayoutCompat
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/story_date"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:maxLines="1"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                tools:text="· 1d" />
 
-                <androidx.appcompat.widget.LinearLayoutCompat
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:layout_gravity="center_vertical"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
 
-                    <com.google.android.material.textview.MaterialTextView
-                        android:id="@+id/story_source"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:gravity="bottom"
-                        android:textAppearance="?textAppearanceBodyMedium"
-                        tools:text="Story Source" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/save_button"
+                style="@style/Widget.Material3.Button.IconButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="40dp"
+                android:minHeight="40dp"
+                app:icon="@drawable/ic_heart"
+                app:iconPadding="0dp"
+                app:iconSize="22dp" />
 
-                    <com.google.android.material.textview.MaterialTextView
-                        android:id="@+id/story_date"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:textAlignment="textEnd"
-                        android:textAppearance="?textAppearanceBodySmall"
-                        tools:text="Story Date" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/share_button"
+                style="@style/Widget.Material3.Button.IconButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="40dp"
+                android:minHeight="40dp"
+                app:icon="@drawable/ic_share"
+                app:iconPadding="0dp"
+                app:iconSize="22dp" />
 
-                </androidx.appcompat.widget.LinearLayoutCompat>
-
-                <androidx.appcompat.widget.LinearLayoutCompat
-                    android:id="@+id/actions"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="2"
-                    android:gravity="end"
-                    android:orientation="horizontal">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/save_button"
-                        style="@style/Widget.Material3.Button.IconButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center"
-                        app:icon="@drawable/ic_heart_fill"
-                        app:iconSize="24dp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/share_button"
-                        style="@style/Widget.Material3.Button.IconButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center"
-                        app:icon="@drawable/ic_share"
-                        app:iconSize="24dp" />
-
-                </androidx.appcompat.widget.LinearLayoutCompat>
-            </androidx.appcompat.widget.LinearLayoutCompat>
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/more_button"
+                style="@style/Widget.Material3.Button.IconButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:contentDescription="@string/more_options"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="40dp"
+                android:minHeight="40dp"
+                app:icon="@drawable/ic_dots_vertical"
+                app:iconPadding="0dp"
+                app:iconSize="22dp" />
         </LinearLayout>
-    </androidx.constraintlayout.widget.ConstraintLayout>
-</com.google.android.material.card.MaterialCardView>
+    </LinearLayout>
+</LinearLayout>

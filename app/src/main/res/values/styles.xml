@@ -35,6 +35,12 @@
         <item name="cornerSize">16dp</item>
     </style>
 
+    <!-- The source icon in a story's source row is a circle. -->
+    <style name="CircleShapeAppearance" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">50%</item>
+    </style>
+
     <style name="MaterialCard" parent="Widget.Material3.CardView.Filled">
         <item name="background">?background</item>
         <item name="cardCornerRadius">16dp</item>
