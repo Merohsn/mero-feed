@@ -221,6 +221,55 @@ fun SourceEditPage(
             )
         }
     }
+
+    pendingReplace?.let { check ->
+        AlertDialog(
+            onDismissRequest = { pendingReplace = null },
+            title = { Text(text = stringResource(R.string.replace_address_title)) },
+            // The same sentence every time, so what happens to the old articles is never a guess.
+            text = { Text(text = stringResource(R.string.replace_address_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val chosen = check
+                        pendingReplace = null
+                        scope.launch {
+                            viewModel.replaceAddress(editState.value, chosen, context.filesDir)
+                            onDismiss()
+                        }
+                    }
+                ) {
+                    Text(text = stringResource(R.string.replace_address_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingReplace = null }) {
+                    Text(text = stringResource(id = android.R.string.cancel))
+                }
+            },
+        )
+    }
+
+    addressError?.let { reason ->
+        AlertDialog(
+            onDismissRequest = { addressError = null },
+            title = { Text(text = stringResource(R.string.address_not_saved)) },
+            text = {
+                Text(
+                    text =
+                        stringResource(
+                            R.string.address_not_saved_reason,
+                            reason ?: stringResource(R.string.address_not_a_feed),
+                        )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { addressError = null }) {
+                    Text(text = stringResource(id = android.R.string.ok))
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -411,54 +460,6 @@ fun SourceEditView(
         }
     }
 
-    pendingReplace?.let { check ->
-        AlertDialog(
-            onDismissRequest = { pendingReplace = null },
-            title = { Text(text = stringResource(R.string.replace_address_title)) },
-            // The same sentence every time, so what happens to the old articles is never a guess.
-            text = { Text(text = stringResource(R.string.replace_address_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val chosen = check
-                        pendingReplace = null
-                        scope.launch {
-                            viewModel.replaceAddress(editState.value, chosen, context.filesDir)
-                            onDismiss()
-                        }
-                    }
-                ) {
-                    Text(text = stringResource(R.string.replace_address_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingReplace = null }) {
-                    Text(text = stringResource(id = android.R.string.cancel))
-                }
-            },
-        )
-    }
-
-    addressError?.let { reason ->
-        AlertDialog(
-            onDismissRequest = { addressError = null },
-            title = { Text(text = stringResource(R.string.address_not_saved)) },
-            text = {
-                Text(
-                    text =
-                        stringResource(
-                            R.string.address_not_saved_reason,
-                            reason ?: stringResource(R.string.address_not_a_feed),
-                        )
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { addressError = null }) {
-                    Text(text = stringResource(id = android.R.string.ok))
-                }
-            },
-        )
-    }
 }
 
 @Composable
