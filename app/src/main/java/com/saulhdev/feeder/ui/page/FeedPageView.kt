@@ -516,8 +516,25 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
             }
             cardsContainer.addView(view)
         }
-        // Every card is laid out at the one height the layout sets, so the row lines up without
-        // any measuring here and no card can make the row taller than that.
+        // The cards size themselves to their content at his font scale, then every card in the row
+        // is given the tallest card's height, so the row lines up without any of them being cut.
+        cardsContainer.post {
+            var tallest = 0
+            for (index in 0 until cardsContainer.childCount) {
+                tallest = maxOf(tallest, cardsContainer.getChildAt(index).height)
+            }
+            if (tallest > 0) {
+                for (index in 0 until cardsContainer.childCount) {
+                    val card = cardsContainer.getChildAt(index)
+                    if (card.height != tallest) {
+                        card.layoutParams =
+                            (card.layoutParams as ViewGroup.MarginLayoutParams).apply {
+                                height = tallest
+                            }
+                    }
+                }
+            }
+        }
     }
 
     private fun initList() {
