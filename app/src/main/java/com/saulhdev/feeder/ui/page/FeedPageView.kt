@@ -74,6 +74,14 @@ import org.koin.java.KoinJavaComponent.inject
 import kotlin.math.roundToInt
 
 /**
+ * How much of the accent the page's own surfaces carry. The page gets a trace, the cards get
+ * enough to read as tinted: at these amounts the text on both stays well above the contrast
+ * the theme's own text colours are chosen for, in light and in dark.
+ */
+private const val PAGE_TINT = 0.06f
+private const val CARD_TINT = 0.12f
+
+/**
  * The feed page: header, search, weather card, the card row, the stories, the empty state, the
  * refresh and the way back to the top.
  *
@@ -239,6 +247,14 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
     /** One colour out of the palette the page is drawn with. */
     private fun color(key: CardTheme.Colors): Int = pageTheme.get(key.ordinal)
 
+    /** A surface of the scheme carried toward the accent, so a surface is tinted, not grey. */
+    private fun tinted(base: Int, amount: Float): Int =
+        androidx.core.graphics.ColorUtils.blendARGB(
+            base,
+            color(CardTheme.Colors.ACCENT_COLOR),
+            amount,
+        )
+
     /**
      * The same frame on every card the page draws: the accent for the outline, the scheme's card
      * surface for the fill, one radius, one weight, so the weather card and the mini cards read as
@@ -252,7 +268,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         card.radius = 28 * density
         card.strokeWidth = (2 * density).toInt().coerceAtLeast(1)
         card.strokeColor = color(CardTheme.Colors.ACCENT_COLOR)
-        card.setCardBackgroundColor(color(CardTheme.Colors.CARD_BG))
+        card.setCardBackgroundColor(tinted(color(CardTheme.Colors.CARD_BG), CARD_TINT))
     }
 
     /** The faint hairline every card on the page is outlined with, at the weight it always had. */
@@ -360,7 +376,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         findViewById<ImageButton>(R.id.overlay_search_clear)?.imageTintList =
             android.content.res.ColorStateList.valueOf(secondary)
         (findViewById<View>(R.id.overlay_search_card) as? MaterialCardView)?.let { card ->
-            card.setCardBackgroundColor(color(CardTheme.Colors.OVERLAY_BG))
+            card.setCardBackgroundColor(tinted(color(CardTheme.Colors.OVERLAY_BG), PAGE_TINT))
             card.strokeColor = hairline()
         }
         findViewById<TextView>(R.id.feed_empty_title)?.setTextColor(textColor)
@@ -373,7 +389,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
      * of the page and the list under it cannot disagree.
      */
     private fun applyPageColors() {
-        val background = color(CardTheme.Colors.OVERLAY_BG)
+        val background = tinted(color(CardTheme.Colors.OVERLAY_BG), PAGE_TINT)
         findViewById<View>(R.id.feed_page_root)?.setBackgroundColor(background)
         findViewById<View>(R.id.recycler)?.setBackgroundColor(background)
 
