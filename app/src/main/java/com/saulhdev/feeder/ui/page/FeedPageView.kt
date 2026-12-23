@@ -239,6 +239,22 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
     /** One colour out of the palette the page is drawn with. */
     private fun color(key: CardTheme.Colors): Int = pageTheme.get(key.ordinal)
 
+    /**
+     * The same frame on every card the page draws: the accent for the outline, the scheme's card
+     * surface for the fill, one radius, one weight, so the weather card and the mini cards read as
+     * one family.
+     *
+     * The outline is the accent on purpose. If it comes out grey, the palette never reached the
+     * page; if it comes out his colour, it did.
+     */
+    private fun frameCard(card: MaterialCardView) {
+        val density = resources.displayMetrics.density
+        card.radius = 28 * density
+        card.strokeWidth = (2 * density).toInt().coerceAtLeast(1)
+        card.strokeColor = color(CardTheme.Colors.ACCENT_COLOR)
+        card.setCardBackgroundColor(color(CardTheme.Colors.CARD_BG))
+    }
+
     /** The faint hairline every card on the page is outlined with, at the weight it always had. */
     private fun hairline(): Int =
         androidx.core.graphics.ColorUtils.setAlphaComponent(
@@ -326,12 +342,15 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         if (::titleView.isInitialized) {
             titleView.setTextColor(textColor)
         }
+        // The page's own controls carry the accent, so the colour is visible on the page itself
+        // and not only in the frame around the cards.
+        val accent = color(CardTheme.Colors.ACCENT_COLOR)
         findViewById<MaterialButton>(R.id.header_settings).iconTint =
-            android.content.res.ColorStateList.valueOf(textColor)
+            android.content.res.ColorStateList.valueOf(accent)
         findViewById<MaterialButton>(R.id.header_filter).iconTint =
-            android.content.res.ColorStateList.valueOf(textColor)
+            android.content.res.ColorStateList.valueOf(accent)
         findViewById<MaterialButton>(R.id.header_bookmark).iconTint =
-            android.content.res.ColorStateList.valueOf(textColor)
+            android.content.res.ColorStateList.valueOf(accent)
 
         val secondary = color(CardTheme.Colors.TEXT_COLOR_SECONDARY)
         findViewById<TextView>(R.id.overlay_search_input)?.apply {
@@ -359,10 +378,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         findViewById<View>(R.id.recycler)?.setBackgroundColor(background)
 
         val weather = findViewById<View>(R.id.weather_card) ?: return
-        (weather as? MaterialCardView)?.let { card ->
-            card.setCardBackgroundColor(background)
-            card.strokeColor = hairline()
-        }
+        (weather as? MaterialCardView)?.let { card -> frameCard(card) }
         weather.findViewById<TextView>(R.id.weather_city_text)
             ?.setTextColor(color(CardTheme.Colors.TEXT_COLOR_PRIMARY))
         weather.findViewById<TextView>(R.id.weather_temp_text)
@@ -662,10 +678,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
             } else {
                 view.setOnClickListener { openCard(card.key) }
             }
-            (view as? MaterialCardView)?.let { mini ->
-                mini.setCardBackgroundColor(android.graphics.Color.TRANSPARENT)
-                mini.strokeColor = hairline()
-            }
+            (view as? MaterialCardView)?.let { mini -> frameCard(mini) }
             view.findViewById<TextView>(R.id.glance_card_label)
                 .setTextColor(color(CardTheme.Colors.TEXT_COLOR_PRIMARY))
             view.findViewById<TextView>(R.id.glance_card_value)
