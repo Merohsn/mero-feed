@@ -67,11 +67,19 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import org.koin.core.component.KoinComponent
 import org.koin.java.KoinJavaComponent.inject
 import kotlin.math.roundToInt
+
+/**
+ * How long a burst of list updates is allowed to gather before the page redraws for it. A sync
+ * updates the list once per feed; without this, every one of those updates redrew the cards and
+ * the stories, which is what made a refresh feel slow.
+ */
+private const val RENDER_COALESCE_MS = 250L
 
 /**
  * How much of the accent the page's own surfaces carry. The page gets a trace, the cards get
@@ -123,6 +131,15 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
 
     /** Whether the way back to the top is showing, so the scroll listener does not fight itself. */
     private var fabShown = false
+
+    /** The render waiting for the current burst of updates to settle. */
+    private var renderJob: Job? = null
+
+    /** False until the page has drawn a list once, so the first draw is not held back. */
+    private var hasRendered = false
+
+    /** What the five cards last said, so an update that changes nothing does not redraw them. */
+    private var lastCards: List<String>? = null
 
     /**
      * Failures already written to the crash area, so one broken row does not fill it.
@@ -183,31 +200,54 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
 
         pageScope.launch {
             viewModel.articleListState.collect { state ->
-                mainScope.launch {
-                    latestArticles = state.articles
-                    syncing = state.isSyncing
-                    refreshGlanceRow()
-                    if (!bookmarkVisible) {
-                        renderList()
-                    }
-                    swipe().isRefreshing = state.isSyncing
-                }
+                latestArticles = state.articles
+                syncing = state.isSyncing
+                mainScope.launch { setRefreshing(state.isSyncing) }
+                scheduleRender()
             }
         }
         pageScope.launch {
             viewModel.bookmarksState.collect { state ->
-                mainScope.launch {
-                    latestBookmarks = state.bookmarkedArticles
-                    refreshGlanceRow()
-                    if (bookmarkVisible) {
-                        renderList()
-                    }
-                }
+                latestBookmarks = state.bookmarkedArticles
+                scheduleRender()
             }
         }
     }
 
     private fun swipe(): SwipeRefreshLayout = findViewById(R.id.swipe_to_refresh)
+
+    /** The spinner only turns over when the state really changes, not once per update. */
+    private fun setRefreshing(refreshing: Boolean) {
+        if (swipe().isRefreshing != refreshing) {
+            swipe().isRefreshing = refreshing
+        }
+    }
+
+    /**
+     * Draws the page once for a burst of updates instead of once per update.
+     *
+     * A sync writes its feeds one at a time, and each write reaches the page as a new list, so a
+     * refresh used to redraw the cards and the stories a hundred and sixty odd times. The last
+     * state still wins, and the first draw is immediate, so nothing is lost and the page is never
+     * left blank while the burst settles.
+     */
+    private fun scheduleRender() {
+        renderJob?.cancel()
+        val first = !hasRendered
+        renderJob =
+            pageScope.launch {
+                if (!first) delay(RENDER_COALESCE_MS)
+                val unread = latestArticles.count { !it.article.isRead }
+                val cards =
+                    runCatching { glanceSource.cards(unread, latestBookmarks.size) }
+                        .getOrDefault(emptyList())
+                mainScope.launch {
+                    hasRendered = true
+                    renderGlanceCards(cards)
+                    renderList()
+                }
+            }
+    }
 
     private fun themeForPrefs(): SparseIntArray {
         val theme = prefs.appTheme.getValue()
@@ -624,6 +664,8 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
                             .inflate(R.layout.view_glance_row, parent, false)
                             .also { view ->
                                 cardsContainer = view.findViewById(R.id.feed_cards_container)
+                                // A new row starts empty, so what was drawn before no longer counts.
+                                lastCards = null
                                 initRowScrolling(view.findViewById(R.id.feed_cards_row))
                                 // After the list has laid the row out, not while it is laying it out.
                                 view.post { refreshGlanceRow() }
@@ -690,6 +732,11 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
 
     private fun renderGlanceCards(cards: List<GlanceCard>) {
         if (!::cardsContainer.isInitialized) return
+        // Five cards that say what the five on screen already say do not need drawing again.
+        val signature =
+            cards.map { "${it.key}|${it.label}|${it.value}|${it.secondary}|${it.badge}" }
+        if (signature == lastCards) return
+        lastCards = signature
         try {
             drawGlanceCards(cards)
         } catch (throwable: Throwable) {
