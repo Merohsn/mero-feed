@@ -12,6 +12,7 @@ import android.util.SparseIntArray
 import android.view.View
 import android.widget.PopupMenu
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import coil.load
 import com.google.android.material.button.MaterialButton
 import com.saulhdev.feeder.MainActivity
@@ -23,7 +24,6 @@ import com.saulhdev.feeder.databinding.FeedCardStoryLargeBinding
 import com.saulhdev.feeder.ui.navigation.Routes
 import com.saulhdev.feeder.ui.theme.CardTheme
 import com.saulhdev.feeder.utils.ApplicationCoroutineScope
-import com.saulhdev.feeder.utils.extensions.isDark
 import com.saulhdev.feeder.utils.extensions.launchView
 import com.saulhdev.feeder.utils.extensions.safeShareIntent
 import com.saulhdev.feeder.utils.extensions.safeStartActivity
@@ -146,21 +146,28 @@ object StoryCardBinder : FeedBinder {
             }
         }
 
+        // The colours the page handed down, used as given. This used to swap in the app's fixed
+        // card palette here, which is why the stories never followed his accent while the rest of
+        // the app did.
         theme ?: return
-        val themeCard = if (theme.get(CardTheme.Colors.CARD_BG.ordinal).isDark())
-            CardTheme.defaultDarkThemeColors
-        else
-            CardTheme.defaultLightThemeColors
-        binding.storyTitle.setTextColor(themeCard.get(CardTheme.Colors.TEXT_COLOR_PRIMARY.ordinal))
-        binding.storySource.setTextColor(themeCard.get(CardTheme.Colors.TEXT_COLOR_SECONDARY.ordinal))
-        binding.storyDate.setTextColor(themeCard.get(CardTheme.Colors.TEXT_COLOR_SECONDARY.ordinal))
-        binding.storySummary.setTextColor(themeCard.get(CardTheme.Colors.TEXT_COLOR_SECONDARY.ordinal))
-        binding.shareButton.iconTint =
-            ColorStateList.valueOf(themeCard.get(CardTheme.Colors.TEXT_COLOR_PRIMARY.ordinal))
-        binding.saveButton.iconTint =
-            ColorStateList.valueOf(themeCard.get(CardTheme.Colors.TEXT_COLOR_PRIMARY.ordinal))
-        binding.moreButton.iconTint =
-            ColorStateList.valueOf(themeCard.get(CardTheme.Colors.TEXT_COLOR_PRIMARY.ordinal))
+        val primary = theme.get(CardTheme.Colors.TEXT_COLOR_PRIMARY.ordinal)
+        val secondary = theme.get(CardTheme.Colors.TEXT_COLOR_SECONDARY.ordinal)
+        binding.storyTitle.setTextColor(primary)
+        binding.storySource.setTextColor(secondary)
+        binding.storyDate.setTextColor(secondary)
+        binding.storySummary.setTextColor(secondary)
+        binding.shareButton.iconTint = ColorStateList.valueOf(primary)
+        binding.saveButton.iconTint = ColorStateList.valueOf(primary)
+        binding.moreButton.iconTint = ColorStateList.valueOf(primary)
+        // The hairline around the card follows the same palette, at the faint weight the shape
+        // drawable has always drawn it.
+        binding.root.backgroundTintList =
+            ColorStateList.valueOf(
+                ColorUtils.setAlphaComponent(
+                    theme.get(CardTheme.Colors.CARD_STROKE.ordinal),
+                    0x22,
+                )
+            )
     }
 
     /**

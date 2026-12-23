@@ -37,6 +37,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.saulhdev.feeder.MainActivity
 import com.saulhdev.feeder.NeoApp
@@ -221,13 +222,29 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
 
     /** Lets a host with its own palette, the launcher's pane, hand it to the cards. */
     fun setPageTheme(theme: SparseIntArray) {
+        // A host that hands over the same colours again must not make the row redraw for nothing.
+        if (::adapter.isInitialized && sameColors(theme, pageTheme)) return
         pageTheme = theme
         if (::adapter.isInitialized) {
             adapter.setTheme(theme)
             applyThemeToChrome()
+            applyPageColors()
             refreshGlanceRow()
         }
     }
+
+    private fun sameColors(a: SparseIntArray, b: SparseIntArray): Boolean =
+        CardTheme.Colors.entries.all { a.get(it.ordinal) == b.get(it.ordinal) }
+
+    /** One colour out of the palette the page is drawn with. */
+    private fun color(key: CardTheme.Colors): Int = pageTheme.get(key.ordinal)
+
+    /** The faint hairline every card on the page is outlined with, at the weight it always had. */
+    private fun hairline(): Int =
+        androidx.core.graphics.ColorUtils.setAlphaComponent(
+            pageTheme.get(CardTheme.Colors.CARD_STROKE.ordinal),
+            0x22,
+        )
 
     fun refresh() {
         pageScope.launch { syncClient.syncAllFeeds() }
@@ -315,6 +332,51 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
             android.content.res.ColorStateList.valueOf(textColor)
         findViewById<MaterialButton>(R.id.header_bookmark).iconTint =
             android.content.res.ColorStateList.valueOf(textColor)
+
+        val secondary = color(CardTheme.Colors.TEXT_COLOR_SECONDARY)
+        findViewById<TextView>(R.id.overlay_search_input)?.apply {
+            setTextColor(textColor)
+            setHintTextColor(secondary)
+        }
+        findViewById<ImageButton>(R.id.overlay_search_clear)?.imageTintList =
+            android.content.res.ColorStateList.valueOf(secondary)
+        (findViewById<View>(R.id.overlay_search_card) as? MaterialCardView)?.let { card ->
+            card.setCardBackgroundColor(color(CardTheme.Colors.OVERLAY_BG))
+            card.strokeColor = hairline()
+        }
+        findViewById<TextView>(R.id.feed_empty_title)?.setTextColor(textColor)
+        findViewById<TextView>(R.id.feed_empty_body)?.setTextColor(secondary)
+    }
+
+    /**
+     * The page's own surfaces and the weather card, on the same palette as the stories: the page
+     * background, the card fills and the hairline all come from the one set of colours, so the top
+     * of the page and the list under it cannot disagree.
+     */
+    private fun applyPageColors() {
+        val background = color(CardTheme.Colors.OVERLAY_BG)
+        findViewById<View>(R.id.feed_page_root)?.setBackgroundColor(background)
+        findViewById<View>(R.id.recycler)?.setBackgroundColor(background)
+
+        val weather = findViewById<View>(R.id.weather_card) ?: return
+        (weather as? MaterialCardView)?.let { card ->
+            card.setCardBackgroundColor(background)
+            card.strokeColor = hairline()
+        }
+        weather.findViewById<TextView>(R.id.weather_city_text)
+            ?.setTextColor(color(CardTheme.Colors.TEXT_COLOR_PRIMARY))
+        weather.findViewById<TextView>(R.id.weather_temp_text)
+            ?.setTextColor(color(CardTheme.Colors.TEXT_COLOR_PRIMARY))
+        weather.findViewById<TextView>(R.id.weather_range_text)
+            ?.setTextColor(color(CardTheme.Colors.TEXT_COLOR_SECONDARY))
+        weather.findViewById<TextView>(R.id.weather_desc_text)
+            ?.setTextColor(color(CardTheme.Colors.TEXT_COLOR_SECONDARY))
+        weather.findViewById<TextView>(R.id.weather_humidity_text)
+            ?.setTextColor(color(CardTheme.Colors.TEXT_COLOR_SECONDARY))
+        weather.findViewById<TextView>(R.id.weather_wind_text)
+            ?.setTextColor(color(CardTheme.Colors.TEXT_COLOR_SECONDARY))
+        weather.findViewById<ImageView>(R.id.weather_location_icon)?.imageTintList =
+            android.content.res.ColorStateList.valueOf(color(CardTheme.Colors.TEXT_COLOR_SECONDARY))
     }
 
     private fun updateToggleColor(button: MaterialButton, isChecked: Boolean) {
@@ -599,6 +661,26 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
                 view.isClickable = false
             } else {
                 view.setOnClickListener { openCard(card.key) }
+            }
+            (view as? MaterialCardView)?.let { mini ->
+                mini.setCardBackgroundColor(android.graphics.Color.TRANSPARENT)
+                mini.strokeColor = hairline()
+            }
+            view.findViewById<TextView>(R.id.glance_card_label)
+                .setTextColor(color(CardTheme.Colors.TEXT_COLOR_PRIMARY))
+            view.findViewById<TextView>(R.id.glance_card_value)
+                .setTextColor(color(CardTheme.Colors.TEXT_COLOR_PRIMARY))
+            view.findViewById<TextView>(R.id.glance_card_secondary)
+                .setTextColor(color(CardTheme.Colors.TEXT_COLOR_SECONDARY))
+            view.findViewById<TextView>(R.id.glance_card_badge).apply {
+                setTextColor(color(CardTheme.Colors.TEXT_COLOR_SECONDARY))
+                backgroundTintList =
+                    android.content.res.ColorStateList.valueOf(
+                        androidx.core.graphics.ColorUtils.setAlphaComponent(
+                            color(CardTheme.Colors.ACCENT_COLOR),
+                            0x1F,
+                        )
+                    )
             }
             cardsContainer.addView(view)
         }

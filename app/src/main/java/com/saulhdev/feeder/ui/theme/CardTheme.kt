@@ -61,6 +61,13 @@ object CardTheme {
                     com.google.android.material.R.color.m3_sys_color_dynamic_light_background
                 )
             )
+            put(
+                Colors.CARD_STROKE.ordinal,
+                ContextCompat.getColor(
+                    NeoApp.instance!!,
+                    com.google.android.material.R.color.m3_sys_color_dynamic_light_outline
+                )
+            )
             put(Colors.IS_LIGHT.ordinal, 1)
         }
     }
@@ -94,6 +101,13 @@ object CardTheme {
                 ContextCompat.getColor(
                     NeoApp.instance!!,
                     com.google.android.material.R.color.m3_sys_color_dynamic_dark_background
+                )
+            )
+            put(
+                Colors.CARD_STROKE.ordinal,
+                ContextCompat.getColor(
+                    NeoApp.instance!!,
+                    com.google.android.material.R.color.m3_sys_color_dynamic_dark_outline
                 )
             )
             put(Colors.IS_LIGHT.ordinal, 0)
@@ -131,6 +145,13 @@ object CardTheme {
                     android.R.color.black
                 )
             )
+            put(
+                Colors.CARD_STROKE.ordinal,
+                ContextCompat.getColor(
+                    NeoApp.instance!!,
+                    com.google.android.material.R.color.m3_sys_color_dynamic_dark_outline
+                )
+            )
             put(Colors.IS_LIGHT.ordinal, 0)
         }
     }
@@ -162,6 +183,9 @@ object CardTheme {
         TEXT_COLOR_SECONDARY,
         ACCENT_COLOR,
         OVERLAY_BG,
-        IS_LIGHT
+        IS_LIGHT,
+
+        /** The hairline the cards are outlined with. */
+        CARD_STROKE,
     }
 }
