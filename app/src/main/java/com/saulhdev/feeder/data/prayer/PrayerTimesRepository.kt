@@ -32,6 +32,21 @@ class PrayerTimesRepository(
     private val prefs: FeedPreferences,
 ) {
 
+    /**
+     * The next prayer, from the one place that decides it: the card and the prayer screen both read
+     * this, so the time on the card is the time the screen shows.
+     */
+    data class Next(
+        val placeName: String,
+        /** The prayer's name. Sunrise is never the next prayer; it is only ever a row on the screen. */
+        val labelRes: Int,
+        val atMillis: Long,
+        /** Today's times, whichever day [atMillis] falls on. */
+        val today: PrayerDay,
+        /** True when the next prayer is tomorrow's Fajr, which is the case after Isha. */
+        val tomorrow: Boolean,
+    )
+
     data class State(
         val placeName: String,
         val nextLabelRes: Int,
@@ -44,48 +59,51 @@ class PrayerTimesRepository(
      * nothing. Returns null only when the app has no place yet, which means the weather card has
      * not been set up either.
      */
-    fun state(now: Long = System.currentTimeMillis()): State? {
+    fun next(now: Long = System.currentTimeMillis()): Next? {
         val place = weatherRepository.pinnedPlace() ?: return null
         val method = PrayerMethod.fromKey(prefs.prayerMethod.getValue())
 
-        val today = Calendar.getInstance()
-        today.timeInMillis = now
-        val day =
-            PrayerTimesCalculator.forDate(
-                year = today.get(Calendar.YEAR),
-                month = today.get(Calendar.MONTH) + 1,
-                day = today.get(Calendar.DAY_OF_MONTH),
-                latitude = place.latitude,
-                longitude = place.longitude,
-                method = method,
-            ) ?: return null
+        val calendar = Calendar.getInstance()
+        calendar.timeInMillis = now
+        val day = dayOf(calendar, place.latitude, place.longitude, method) ?: return null
 
-        val ordered =
+        // Sunrise is in the day's times but it is not a prayer: it is never named as the next one.
+        val prayers =
             listOf(
                 R.string.prayer_fajr to day.fajr,
-                R.string.prayer_sunrise to day.sunrise,
                 R.string.prayer_dhuhr to day.dhuhr,
                 R.string.prayer_asr to day.asr,
                 R.string.prayer_maghrib to day.maghrib,
                 R.string.prayer_isha to day.isha,
             )
 
-        ordered.firstOrNull { it.second > now }?.let { next ->
-            return State(place.cityName, next.first, next.second, day)
+        prayers.firstOrNull { it.second > now }?.let { next ->
+            return Next(place.cityName, next.first, next.second, day, tomorrow = false)
         }
 
-        val tomorrow = Calendar.getInstance()
-        tomorrow.timeInMillis = now
-        tomorrow.add(Calendar.DAY_OF_MONTH, 1)
-        val nextDay =
-            PrayerTimesCalculator.forDate(
-                year = tomorrow.get(Calendar.YEAR),
-                month = tomorrow.get(Calendar.MONTH) + 1,
-                day = tomorrow.get(Calendar.DAY_OF_MONTH),
-                latitude = place.latitude,
-                longitude = place.longitude,
-                method = method,
-            ) ?: return null
-        return State(place.cityName, R.string.prayer_fajr, nextDay.fajr, day)
+        calendar.add(Calendar.DAY_OF_MONTH, 1)
+        val nextDay = dayOf(calendar, place.latitude, place.longitude, method) ?: return null
+        return Next(place.cityName, R.string.prayer_fajr, nextDay.fajr, day, tomorrow = true)
     }
+
+    /** What the card shows. Kept as the shape the card already read. */
+    fun state(now: Long = System.currentTimeMillis()): State? {
+        val next = next(now) ?: return null
+        return State(next.placeName, next.labelRes, next.atMillis, next.today)
+    }
+
+    private fun dayOf(
+        calendar: Calendar,
+        latitude: Double,
+        longitude: Double,
+        method: PrayerMethod,
+    ): PrayerDay? =
+        PrayerTimesCalculator.forDate(
+            year = calendar.get(Calendar.YEAR),
+            month = calendar.get(Calendar.MONTH) + 1,
+            day = calendar.get(Calendar.DAY_OF_MONTH),
+            latitude = latitude,
+            longitude = longitude,
+            method = method,
+        )
 }

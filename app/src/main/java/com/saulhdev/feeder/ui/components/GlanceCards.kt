@@ -50,9 +50,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.saulhdev.feeder.data.glance.GlanceCard
+import com.saulhdev.feeder.data.content.FeedPreferences
 import com.saulhdev.feeder.data.glance.GlanceCardsSource
 import com.saulhdev.feeder.data.weather.WeatherRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
@@ -70,12 +72,20 @@ fun GlanceCardsRow(
 ) {
     val source: GlanceCardsSource = koinInject()
     val weatherRepo: WeatherRepository = koinInject()
+    val prefs: FeedPreferences = koinInject()
     val weather by weatherRepo.weatherState.collectAsState()
+    // The prayer card is worked out from this, so changing the method rebuilds the row too.
+    val prayerMethod by prefs.prayerMethod.getState()
     var cards by remember { mutableStateOf<List<GlanceCard>>(emptyList()) }
 
-    // The weather card is one of the row's cards, so a new reading rebuilds the row.
-    LaunchedEffect(unreadCount, savedCount, weather) {
-        cards = withContext(Dispatchers.IO) { source.cards(unreadCount, savedCount) }
+    // The weather card is one of the row's cards, so a new reading rebuilds the row. The prayer
+    // card's next prayer changes as the day goes on, so the row is also rebuilt every minute: the
+    // card must not sit on Dhuhr at half past twelve.
+    LaunchedEffect(unreadCount, savedCount, weather, prayerMethod) {
+        while (true) {
+            cards = withContext(Dispatchers.IO) { source.cards(unreadCount, savedCount) }
+            delay(60_000L)
+        }
     }
 
     LazyRow(

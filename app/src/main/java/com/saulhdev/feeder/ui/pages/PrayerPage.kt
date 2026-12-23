@@ -49,9 +49,12 @@ import com.saulhdev.feeder.data.content.FeedPreferences
 import com.saulhdev.feeder.data.prayer.PrayerDay
 import com.saulhdev.feeder.data.prayer.PrayerMethod
 import com.saulhdev.feeder.data.prayer.PrayerTimesCalculator
+import com.saulhdev.feeder.data.prayer.PrayerTimesRepository
 import com.saulhdev.feeder.data.weather.WeatherRepository
 import com.saulhdev.feeder.ui.components.ViewWithActionBar
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import java.text.DateFormat
 import java.text.SimpleDateFormat
@@ -71,6 +74,7 @@ import androidx.compose.ui.res.stringResource
 fun PrayerPage(
     prefs: FeedPreferences = koinInject(),
     weatherRepo: WeatherRepository = koinInject(),
+    prayerRepo: PrayerTimesRepository = koinInject(),
     onBack: () -> Unit,
 ) {
     val methodKey by prefs.prayerMethod.getState()
@@ -78,6 +82,15 @@ fun PrayerPage(
     val place = remember(weatherRepo) { weatherRepo.pinnedPlace() }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     var pickingMethod by remember { mutableStateOf(false) }
+    var nextPrayer by remember { mutableStateOf<PrayerTimesRepository.Next?>(null) }
+    var loaded by remember { mutableStateOf(false) }
+
+    // The card and this screen ask the same repository which prayer is next, so the time here is
+    // the time on the card. It is worked out off the main thread and again on every tick.
+    LaunchedEffect(now, methodKey) {
+        nextPrayer = withContext(Dispatchers.IO) { prayerRepo.next(now) }
+        loaded = true
+    }
 
     // The next prayer and the countdown move on their own, so the screen keeps time while it is
     // open without asking anything of the phone.
@@ -107,19 +120,8 @@ fun PrayerPage(
         val month = calendar.get(Calendar.MONTH) + 1
         val dayOfMonth = calendar.get(Calendar.DAY_OF_MONTH)
 
-        // Worked out once per day, place and method: the countdown ticks every half minute and
-        // there is no reason to redo the arithmetic for it.
-        val today =
-            remember(year, month, dayOfMonth, method, place) {
-                PrayerTimesCalculator.forDate(
-                    year = year,
-                    month = month,
-                    day = dayOfMonth,
-                    latitude = place.latitude,
-                    longitude = place.longitude,
-                    method = method,
-                )
-            }
+        val nextNow = nextPrayer
+        val today = nextNow?.today
 
         val prayers =
             today?.let {
@@ -132,7 +134,9 @@ fun PrayerPage(
                     R.string.prayer_isha to it.isha,
                 )
             } ?: emptyList()
-        val next = prayers.firstOrNull { it.second > now }
+
+        // Sunrise is a row on this screen but never the next prayer; the repository decides that.
+        val next = nextNow?.takeIf { !it.tomorrow }
 
         val daysInMonth = calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
         val monthDays =
@@ -216,7 +220,7 @@ fun PrayerPage(
                 )
             }
 
-            if (prayers.isEmpty()) {
+            if (loaded && prayers.isEmpty()) {
                 item(key = "none") {
                     Text(
                         text = stringResource(R.string.prayer_unavailable),
@@ -224,18 +228,31 @@ fun PrayerPage(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            } else {
-                items(prayers.size) { index ->
-                    val (labelRes, at) = prayers[index]
-                    val isNext = next != null && next.second == at
+            }
+
+            if (nextNow != null && nextNow.tomorrow) {
+                // After Isha the next one is tomorrow's Fajr, on this screen as on the card.
+                item(key = "next_tomorrow") {
                     PrayerRow(
-                        label = stringResource(labelRes),
-                        time = timeOf(at),
-                        nextIn = if (isNext) untilText(at, now) else null,
-                        highlighted = isNext,
-                        passed = at < now,
+                        label = stringResource(nextNow.labelRes),
+                        time = timeOf(nextNow.atMillis),
+                        nextIn = untilText(nextNow.atMillis, now),
+                        highlighted = true,
+                        passed = false,
                     )
                 }
+            }
+
+            items(prayers.size) { index ->
+                val (labelRes, at) = prayers[index]
+                val isNext = next != null && next.atMillis == at
+                PrayerRow(
+                    label = stringResource(labelRes),
+                    time = timeOf(at),
+                    nextIn = if (isNext) untilText(at, now) else null,
+                    highlighted = isNext,
+                    passed = at < now,
+                )
             }
 
             item(key = "month_title") {
