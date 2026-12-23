@@ -137,6 +137,23 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
      */
     private val inflaterContext: Context = ContextThemeWrapper(context, R.style.AppTheme)
 
+    /**
+     * The card row, as the first item of the feed list: it scrolls off the top with the stories
+     * and still scrolls sideways inside the list.
+     *
+     * Declared above the init block, like everything else the constructor reads. Kotlin assigns
+     * fields in the order they are written, so a property written below the block is still null
+     * while the constructor runs, and the list is built in there: it reads this. The same
+     * ordering mistake is behind the crash in 2028, 2029, 2030 and 2031.
+     *
+     * A `by lazy` property is two fields: the delegate is created with the other fields, and the
+     * value is made on first use. So the delegate has to be above the block as well, not just the
+     * property, or reading it during construction throws on a null delegate.
+     */
+    private val rowAdapter: RecyclerView.Adapter<RecyclerView.ViewHolder> by lazy {
+        buildRowAdapter()
+    }
+
     init {
         LayoutInflater.from(inflaterContext).inflate(R.layout.view_feed_page, this, true)
         // The page itself takes the focus on open, so the search field does not pull the keyboard
@@ -462,19 +479,6 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
                 }
             }
         }
-    }
-
-    /**
-     * The card row is the first item of the feed list, so it scrolls off the top with the stories
-     * and still scrolls sideways inside the list.
-     *
-     * Built when the list asks for it, not with the page's other fields. The page's init block
-     * builds the list, and a field declared after that block has not been assigned yet when the
-     * init block runs: the list was handed a row adapter that was still null, and that is what
-     * closed the app on 2028 before it drew anything.
-     */
-    private val rowAdapter: RecyclerView.Adapter<RecyclerView.ViewHolder> by lazy {
-        buildRowAdapter()
     }
 
     private fun buildRowAdapter() =
