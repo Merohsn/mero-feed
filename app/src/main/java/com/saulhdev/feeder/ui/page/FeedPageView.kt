@@ -112,6 +112,18 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
     private var downX = 0f
     private var downY = 0f
 
+    /**
+     * Failures already written to the crash area, so one broken row does not fill it.
+     *
+     * Declared above the init block on purpose. Kotlin assigns fields in the order they are
+     * written, so a field written below the init block is still null while the constructor runs,
+     * and this one is read from inside the constructor: the row is added to the list there, and
+     * the guard writes the failure down there. A null recorder is what closed 2029 and 2030: the
+     * guard caught the row's failure, then died on its own field, so the app stopped and the real
+     * reason was never written.
+     */
+    private val rowFailuresRecorded = mutableSetOf<String>()
+
     private var pageTheme: SparseIntArray = CardTheme.defaultLightThemeColors
 
     /**
@@ -465,9 +477,6 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         buildRowAdapter()
     }
 
-    /** Row failures already written down, so one broken row does not fill the report list. */
-    private val rowFailuresRecorded = mutableSetOf<String>()
-
     private fun buildRowAdapter() =
         object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             override fun onCreateViewHolder(
@@ -502,8 +511,11 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         }
 
     private fun recordRowFailure(where: String, throwable: Throwable) {
-        if (rowFailuresRecorded.add(where)) {
-            CrashReporter.record(where, throwable)
+        // Writing a failure down must never become a failure of its own.
+        runCatching {
+            if (rowFailuresRecorded.add(where)) {
+                CrashReporter.record(where, throwable)
+            }
         }
     }
 
