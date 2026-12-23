@@ -411,9 +411,10 @@ private fun gregorianDate(millis: Long): String =
  */
 private fun hijriDate(millis: Long): String {
     val base = android.icu.util.ULocale.getDefault()
+    // The keyword is set on the locale itself: the static three-argument form is not part of
+    // Android's ICU surface, and the instance form returns a new locale with the keyword added.
     val locale =
-        runCatching { android.icu.util.ULocale.setKeywordValue(base, "ca", "islamic-umalqura") }
-            .getOrDefault(base)
+        runCatching { base.setKeywordValue("ca", "islamic-umalqura") ?: base }.getOrDefault(base)
     val calendar = android.icu.util.Calendar.getInstance(android.icu.util.TimeZone.getDefault(), locale)
     calendar.timeInMillis = millis
     return android.icu.text.DateFormat.getDateInstance(android.icu.text.DateFormat.LONG, locale)
