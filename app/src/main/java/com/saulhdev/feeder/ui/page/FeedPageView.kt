@@ -62,7 +62,6 @@ import com.saulhdev.feeder.utils.crash.CrashReporter
 import com.saulhdev.feeder.utils.extensions.safeStartActivity
 import com.saulhdev.feeder.utils.matchesQuery
 import com.saulhdev.feeder.viewmodels.ArticleListViewModel
-import com.saulhdev.feeder.data.news.BreakingNews
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -828,13 +827,12 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
             secondary.text = card.secondary
             secondary.visibility = View.VISIBLE
         }
-        // The events card has nowhere to go yet, and a news card with nothing fresh has nothing
-        // to open, so neither of them takes a tap.
-        val opens = when (card.key) {
-            "events" -> false
-            BreakingNews.LOCAL, BreakingNews.WORLD -> card.articleUuid != null
-            else -> true
-        }
+        // A card takes a tap only when it has somewhere to go: the prayer card its screen, a
+        // story card the story it is showing. The events card has no page yet, a news card with
+        // nothing fresh has nothing to open, and the unread and saved counts are numbers with no
+        // page behind them, so none of those takes a tap. A tap that goes nowhere is worse than
+        // no tap: it swallows the press with a ripple and looks like the page ignored him.
+        val opens = card.key == "prayer" || card.articleUuid != null
         view.isClickable = opens
         view.setOnClickListener(if (opens) View.OnClickListener { openCard(card) } else null)
     }
@@ -862,21 +860,14 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
     }
 
     /**
-     * A card opens what it stands for: the weather card its own details, the prayer card the
-     * prayer screen, a news card the story it is showing. The events card has no such page yet
-     * and is not clickable. A tap may never be able to close the page, so a failure here is
-     * written down and the page carries on.
+     * A card opens what it stands for: the prayer card the prayer screen, a news card the story it
+     * is showing. Only those two reach here; [bindGlanceCard] leaves every card without somewhere
+     * to go untappable, so there is no branch here for one. A tap may never be able to close the
+     * page, so a failure here is written down and the page carries on.
      */
     private fun openCard(card: GlanceCard) {
         runCatching {
             when {
-                card.key == "weather" -> {
-                    val weather = (weatherRepo.weatherState.value as? WeatherState.Success)?.weather
-                    if (weather != null) {
-                        WeatherDialogHelper.showDetails(context, weather, null)
-                    }
-                }
-
                 card.key == "prayer" -> mainScope.launch {
                     context.safeStartActivity(
                         MainActivity.navigateIntent(context, Routes.PRAYER)
