@@ -136,7 +136,6 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         initHeader()
         initSearchBar()
         initWeather()
-        initGlanceRow()
         initList()
         initInsets()
 
@@ -452,14 +451,35 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         }
     }
 
-    private fun initGlanceRow() {
-        cardsContainer = findViewById(R.id.feed_cards_container)
-        refreshGlanceRow()
+    /**
+     * The card row is the first item of the feed list, so it scrolls off the top with the stories
+     * and still scrolls sideways inside the list.
+     */
+    private val rowAdapter =
+        object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun onCreateViewHolder(
+                parent: ViewGroup,
+                viewType: Int,
+            ): RecyclerView.ViewHolder {
+                val row =
+                    LayoutInflater.from(inflaterContext)
+                        .inflate(R.layout.view_glance_row, parent, false)
+                cardsContainer = row.findViewById(R.id.feed_cards_container)
+                initRowScrolling(row.findViewById(R.id.feed_cards_row))
+                // After the list has laid the row out, not while it is laying it out.
+                row.post { refreshGlanceRow() }
+                return object : RecyclerView.ViewHolder(row) {}
+            }
 
+            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) = Unit
+
+            override fun getItemCount(): Int = 1
+        }
+
+    private fun initRowScrolling(row: android.widget.HorizontalScrollView) {
         // A sideways drag belongs to the row. The launcher's panel closes itself on a horizontal
-        // drag and the app bar takes vertical ones, so the row claims the gesture as soon as it is
-        // clearly sideways rather than losing it to whatever is above.
-        val row = findViewById<android.widget.HorizontalScrollView>(R.id.feed_cards_row) ?: return
+        // drag and the list takes vertical ones, so the row claims the gesture as soon as it is
+        // clearly sideways rather than losing it to whatever is around it.
         row.setOnTouchListener { view, event ->
             when (event.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
@@ -494,6 +514,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
     }
 
     private fun renderGlanceCards(cards: List<GlanceCard>) {
+        if (!::cardsContainer.isInitialized) return
         val inflater = LayoutInflater.from(inflaterContext)
         cardsContainer.removeAllViews()
         for (card in cards) {
@@ -546,7 +567,11 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         adapter.setTheme(pageTheme)
         recyclerView.apply {
             layoutManager = LinearLayoutManagerWrapper(context, LinearLayoutManager.VERTICAL, false)
-            adapter = this@FeedPageView.adapter
+            adapter =
+                androidx.recyclerview.widget.ConcatAdapter(
+                    this@FeedPageView.rowAdapter,
+                    this@FeedPageView.adapter,
+                )
         }
 
         fab.setOnClickListener {
