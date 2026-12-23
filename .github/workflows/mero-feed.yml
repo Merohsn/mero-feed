@@ -56,3 +56,15 @@ jobs:
           name: mero-feed-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+      # Kept with every build so a stack trace from the phone can be retraced: the release build
+      # is minified, so a frame without the mapping names an obfuscated class and nothing else.
+      - name: Upload the R8 mapping
+        uses: actions/upload-artifact@v7
+        with:
+          name: mero-feed-mapping
+          path: |
+            app/build/outputs/mapping/release/mapping.txt
+            app/build/outputs/mapping/release/seeds.txt
+            app/build/outputs/mapping/release/usage.txt
+          if-no-files-found: warn
