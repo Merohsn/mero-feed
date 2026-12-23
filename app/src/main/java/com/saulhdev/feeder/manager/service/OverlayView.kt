@@ -23,6 +23,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -41,8 +42,9 @@ import com.saulhdev.feeder.data.weather.WeatherRepository
 import com.saulhdev.feeder.ui.page.FeedPageView
 import com.saulhdev.feeder.ui.theme.CardTheme
 import com.saulhdev.feeder.ui.theme.OverlayThemeHolder
+import com.saulhdev.feeder.ui.theme.paletteOf
+import com.saulhdev.feeder.ui.theme.schemeFor
 import com.saulhdev.feeder.ui.views.AbstractFloatingView
-import com.saulhdev.feeder.utils.extensions.isDark
 import com.saulhdev.feeder.utils.extensions.setCustomTheme
 import org.koin.core.component.KoinComponent
 import org.koin.java.KoinJavaComponent.inject
@@ -178,19 +180,23 @@ class OverlayView(val context: Context) :
         applyPanelBackground()
     }
 
+    /**
+     * The pane is the app's own page, so it is drawn with the app's own colours: the theme he
+     * chose in Settings, through the same scheme the app's screen uses. It used to take the app's
+     * built-in card palette instead, whose accent is a fixed blue, which is why a purple theme
+     * still showed blue in the pane.
+     */
     private fun setUpdatedTheme() {
         val theme = prefs.appTheme.getValue()
-        val isSystemTheme = theme.nightMode == AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
-        val isDarkTheme = theme.nightMode == AppCompatDelegate.MODE_NIGHT_YES
-        themeHolder.setTheme(
-            when {
-                isSystemTheme && theme.blackOnDark -> CardTheme.getThemeBySystem(context, true)
-                isSystemTheme -> CardTheme.getThemeBySystem(context, false)
-                isDarkTheme && theme.blackOnDark -> CardTheme.defaultBlackThemeColors
-                isDarkTheme -> CardTheme.defaultDarkThemeColors
-                else -> CardTheme.defaultLightThemeColors
+        val isDark =
+            when (theme.nightMode) {
+                AppCompatDelegate.MODE_NIGHT_YES -> true
+                AppCompatDelegate.MODE_NIGHT_NO -> false
+                else ->
+                    (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                        Configuration.UI_MODE_NIGHT_YES
             }
-        )
+        themeHolder.setTheme(paletteOf(schemeFor(context, theme, isDark)))
         setCustomTheme()
     }
 

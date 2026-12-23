@@ -381,6 +381,9 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         }
         findViewById<TextView>(R.id.feed_empty_title)?.setTextColor(textColor)
         findViewById<TextView>(R.id.feed_empty_body)?.setTextColor(secondary)
+        findViewById<MaterialButton>(R.id.header_bookmark)?.let { toggle ->
+            updateToggleColor(toggle, bookmarkVisible)
+        }
     }
 
     /**
@@ -392,6 +395,20 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         val background = tinted(color(CardTheme.Colors.OVERLAY_BG), PAGE_TINT)
         findViewById<View>(R.id.feed_page_root)?.setBackgroundColor(background)
         findViewById<View>(R.id.recycler)?.setBackgroundColor(background)
+
+        // These two are plain views, so they take their colours from the app's theme, and that
+        // theme is Material's dynamic one: the wallpaper's palette. That is where a blue button
+        // and a blue spinner came from on a page whose accent is purple. They take the page's
+        // colours now, like everything else on it.
+        if (::fab.isInitialized) {
+            fab.backgroundTintList =
+                android.content.res.ColorStateList.valueOf(
+                    tinted(color(CardTheme.Colors.CARD_BG), CARD_TINT)
+                )
+            fab.imageTintList =
+                android.content.res.ColorStateList.valueOf(color(CardTheme.Colors.ACCENT_COLOR))
+        }
+        swipe().setColorSchemeColors(color(CardTheme.Colors.ACCENT_COLOR))
 
         val weather = findViewById<View>(R.id.weather_card) ?: return
         (weather as? MaterialCardView)?.let { card -> frameCard(card) }
@@ -411,14 +428,28 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
             android.content.res.ColorStateList.valueOf(color(CardTheme.Colors.TEXT_COLOR_SECONDARY))
     }
 
+    /**
+     * The saved toggle sits on the accent when it is on, so its icon takes the surface colour:
+     * an accent icon on an accent background would vanish. It used to take a fixed purple that
+     * was not his at all.
+     */
     private fun updateToggleColor(button: MaterialButton, isChecked: Boolean) {
-        val backgroundTint =
-            if (isChecked) {
-                androidx.core.content.ContextCompat.getColor(context, R.color.md_theme_primary)
-            } else {
-                android.graphics.Color.TRANSPARENT
-            }
-        button.backgroundTintList = android.content.res.ColorStateList.valueOf(backgroundTint)
+        button.backgroundTintList =
+            android.content.res.ColorStateList.valueOf(
+                if (isChecked) {
+                    color(CardTheme.Colors.ACCENT_COLOR)
+                } else {
+                    android.graphics.Color.TRANSPARENT
+                }
+            )
+        button.iconTint =
+            android.content.res.ColorStateList.valueOf(
+                if (isChecked) {
+                    color(CardTheme.Colors.CARD_BG)
+                } else {
+                    color(CardTheme.Colors.ACCENT_COLOR)
+                }
+            )
     }
 
     private fun openMenu(anchor: View) {

@@ -90,6 +90,9 @@ fun getSyncDays(prefs: FeedPreferences): Int {
 fun getItemsPerFeed(): Map<String, String> {
     return mapOf(
         "5" to "5",
+        "10" to "10",
+        "15" to "15",
+        "20" to "20",
         "25" to "25",
         "50" to "50",
         "100" to "100",
