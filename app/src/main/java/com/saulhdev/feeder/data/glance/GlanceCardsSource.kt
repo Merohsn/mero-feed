@@ -21,13 +21,12 @@ package com.saulhdev.feeder.data.glance
 import android.content.Context
 import com.saulhdev.feeder.R
 import com.saulhdev.feeder.data.events.EventsRepository
+import com.saulhdev.feeder.data.news.BreakingNews
+import com.saulhdev.feeder.data.news.BreakingNewsRepository
 import com.saulhdev.feeder.data.prayer.PrayerTimesRepository
-import com.saulhdev.feeder.data.weather.WeatherRepository
-import com.saulhdev.feeder.data.weather.WeatherState
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.roundToInt
 
 /** One card in the row: a label, a big value, a line beside it, and an optional badge. */
 data class GlanceCard(
@@ -36,35 +35,29 @@ data class GlanceCard(
     val value: String,
     val secondary: String? = null,
     val badge: String? = null,
+    /** A headline is a sentence, not a number, so its card is drawn with room for three lines. */
+    val headline: Boolean = false,
+    /** The story this card opens in the reader. Null means the card has nothing to open. */
+    val articleUuid: String? = null,
 )
 
 /**
- * The five cards the feed page shows above the stories.
+ * The cards the feed page shows above the stories: two breaking headlines, the next prayer, the
+ * next event, and what is unread and saved.
  *
- * Both the page and the side pane draw from this, so the two rows carry the same cards with the
- * same words and the same numbers: the page renders them with Compose, the pane with views, and
- * neither holds its own copy of what a card says or how it is worked out.
+ * The page and the side pane draw them from here, so the two rows carry the same cards with the
+ * same words and the same numbers, and neither holds its own copy of what a card says.
  */
 class GlanceCardsSource(
     private val context: Context,
-    private val weatherRepo: WeatherRepository,
     private val prayerRepo: PrayerTimesRepository,
     private val eventsRepo: EventsRepository,
+    private val breakingNewsRepo: BreakingNewsRepository,
 ) {
     suspend fun cards(unreadCount: Int, savedCount: Int): List<GlanceCard> = buildList {
-        (weatherRepo.weatherState.value as? WeatherState.Success)?.weather?.let { weather ->
-            add(
-                GlanceCard(
-                    key = "weather",
-                    label = weather.cityName,
-                    value = "${weather.temperature.roundToInt()}${weather.unit}",
-                    secondary = context.getString(
-                        R.string.glance_precip_mm,
-                        weather.precipitation.roundToInt(),
-                    ),
-                )
-            )
-        }
+        val now = System.currentTimeMillis()
+        add(breakingCard(BreakingNews.LOCAL, now))
+        add(breakingCard(BreakingNews.WORLD, now))
         add(prayerCard())
         add(eventsCard())
         add(
@@ -102,6 +95,54 @@ class GlanceCardsSource(
                 value = clock(current.nextAtMillis),
                 secondary = current.placeName,
             )
+        }
+    }
+
+    /**
+     * One breaking card. A story inside the fresh window is the card: its headline, the outlet it
+     * came from, and how long ago it landed. An older story is not breaking any more, so the card
+     * says there is nothing new and only marks how old the last one was instead of dressing it up
+     * as today's news. With no story at all it says that too, quietly.
+     */
+    private suspend fun breakingCard(key: String, now: Long): GlanceCard {
+        val kind = context.getString(
+            if (key == BreakingNews.LOCAL) R.string.breaking_local else R.string.breaking_world
+        )
+        val story = runCatching { breakingNewsRepo.story(key, now) }.getOrNull()
+            ?: return GlanceCard(
+                key = key,
+                label = kind,
+                value = context.getString(R.string.breaking_no_news),
+                headline = true,
+            )
+        val age = story.ageMillis
+        if (age == null || age > BreakingNews.FRESH_WINDOW_MILLIS) {
+            return GlanceCard(
+                key = key,
+                label = kind,
+                value = context.getString(R.string.breaking_nothing_new),
+                secondary = age?.let { context.getString(R.string.breaking_last_seen, ageText(it)) },
+                headline = true,
+            )
+        }
+        return GlanceCard(
+            key = key,
+            label = kind,
+            value = story.headline,
+            secondary = story.source,
+            badge = ageText(age),
+            headline = true,
+            articleUuid = story.uuid,
+        )
+    }
+
+    /** "20m", "3h", "2d": how long ago a headline landed, short enough for a badge. */
+    private fun ageText(millis: Long): String {
+        val minutes = millis / 60_000L
+        return when {
+            minutes < 60L -> context.getString(R.string.time_short_minutes, minutes.toInt())
+            minutes < 24L * 60L -> context.getString(R.string.time_short_hours, (minutes / 60L).toInt())
+            else -> context.getString(R.string.time_short_days, (minutes / (24L * 60L)).toInt())
         }
     }
 

@@ -121,6 +121,11 @@
     <string name="open_in_browser">فتح في المتصفح</string>
     <string name="more_options">خيارات أخرى</string>
     <string name="time_short_minutes">%1$d د</string>
+    <string name="breaking_local">محلي</string>
+    <string name="breaking_world">عالمي</string>
+    <string name="breaking_nothing_new">لا جديد</string>
+    <string name="breaking_no_news">لا أخبار بعد</string>
+    <string name="breaking_last_seen">آخر خبر %1$s</string>
     <string name="time_short_hours">%1$d س</string>
     <string name="time_short_days">%1$d ي</string>
     <string name="pref_crash_reports">الإبلاغ عن مشكلة</string>

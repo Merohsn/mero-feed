@@ -96,6 +96,10 @@ interface FeedArticleDao {
     @Query("SELECT * FROM Article WHERE feedId IS :feedId")
     suspend fun loadArticles(feedId: Long?): List<Article>
 
+    /** The newest story a single source has, which is what the breaking cards show. */
+    @Query("SELECT * FROM Article WHERE feedId IS :feedId ORDER BY pubDateV2 DESC LIMIT 1")
+    suspend fun newestForFeed(feedId: Long): Article?
+
     /**
      * The same item as stored under a source that still exists, found by its id in the feed and
      * its address. Used to tell a stale copy of a re-created source from an article whose source

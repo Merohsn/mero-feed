@@ -29,6 +29,7 @@ import com.saulhdev.feeder.manager.localrss.FeedSyncer
 import com.saulhdev.feeder.manager.localrss.requestFeedSync
 import com.saulhdev.feeder.manager.models.scheduleFullTextParse
 import com.saulhdev.feeder.utils.blobFile
+import com.saulhdev.feeder.data.news.BreakingNews
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -108,7 +109,9 @@ class SourcesRepository(
         }
     }
 
-    fun getAllSourcesFlow(): Flow<List<Feed>> = feedsDao.getAllFeeds()
+    /** The source list he manages. The breaking cards' two sources are not his to manage. */
+    fun getAllSourcesFlow(): Flow<List<Feed>> =
+        feedsDao.getAllFeeds().map { feeds -> feeds.filterNot { it.tag == BreakingNews.TAG } }
         .flowOn(cc)
 
     suspend fun getAllSources(): List<Feed> = withContext(jcc) {
@@ -119,7 +122,8 @@ class SourcesRepository(
         feedsDao.loadFeeds()
     }
 
-    fun getEnabledSources(): Flow<List<Feed>> = feedsDao.getEnabledFeeds()
+    fun getEnabledSources(): Flow<List<Feed>> =
+        feedsDao.getEnabledFeeds().map { feeds -> feeds.filterNot { it.tag == BreakingNews.TAG } }
         .flowOn(cc)
 
     fun getSourceById(id: Long): Flow<Feed?> = feedsDao.getFeedById(id)
@@ -144,7 +148,8 @@ class SourcesRepository(
         return feedsDao.getAllTags()
     }
 
-    fun getAllTagsFlow(): Flow<List<String>> = feedsDao.getAllTagsFlow()
+    fun getAllTagsFlow(): Flow<List<String>> =
+        feedsDao.getAllTagsFlow().map { tags -> tags.filterNot { it == BreakingNews.TAG } }
         .map { rawTags ->
             rawTags.flatMap { tagString ->
                 tagString.split(",").map { it.trim() }.filter { it.isNotEmpty() }

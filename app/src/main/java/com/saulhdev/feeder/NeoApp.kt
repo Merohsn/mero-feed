@@ -47,6 +47,7 @@ import com.saulhdev.feeder.viewmodels.SortFilterViewModel
 import com.saulhdev.feeder.viewmodels.SourceEditViewModel
 import com.saulhdev.feeder.viewmodels.SourceListViewModel
 import com.saulhdev.feeder.viewmodels.SourcesPluginsViewModel
+import com.saulhdev.feeder.data.news.BreakingNewsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -70,6 +71,8 @@ class NeoApp : MultiDexApplication(), KoinStartup {
     val activityHandler = ActivityHandler()
     private val applicationCoroutineScope = ApplicationCoroutineScope()
     private val articleRepository: ArticleRepository by inject(ArticleRepository::class.java)
+    private val breakingNewsRepository: BreakingNewsRepository by
+        inject(BreakingNewsRepository::class.java)
     private val wm: WorkManager by inject(WorkManager::class.java)
 
     private fun savedStateHandle() = SavedStateHandle()
@@ -97,6 +100,7 @@ class NeoApp : MultiDexApplication(), KoinStartup {
         single { get<NeoFeedDb>().syncQueueDao() }
         singleOf(::ArticleRepository)
         singleOf(::GlanceCardsSource)
+        singleOf(::BreakingNewsRepository)
         singleOf(::SourcesRepository)
         singleOf(::SyncRestClient)
         singleOf(::MastodonStorage)
@@ -172,6 +176,11 @@ class NeoApp : MultiDexApplication(), KoinStartup {
         // An article left without a source by an older build is swept here rather than lingering.
         applicationCoroutineScope.launch {
             runCatching { articleRepository.purgeOrphanArticles() }
+        }
+        // The two sources behind the breaking cards are put in place here, once, and then kept
+        // fresh by the sync that already runs; they are never added to the lists he sees.
+        applicationCoroutineScope.launch {
+            runCatching { breakingNewsRepository.ensureSources() }
         }
         // TODO remove on future release
         AndroidThreeTen.init(this)

@@ -62,6 +62,7 @@ import com.saulhdev.feeder.utils.crash.CrashReporter
 import com.saulhdev.feeder.utils.extensions.safeStartActivity
 import com.saulhdev.feeder.utils.matchesQuery
 import com.saulhdev.feeder.viewmodels.ArticleListViewModel
+import com.saulhdev.feeder.data.news.BreakingNews
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -564,6 +565,20 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
             }
         }
 
+        // The prayer card follows the method he picks, and a headline's age moves on by itself:
+        // both refresh the row without waiting for the next weather reading to change.
+        pageScope.launch {
+            prefs.prayerMethod.get().collect {
+                mainScope.launch { refreshGlanceRow() }
+            }
+        }
+        pageScope.launch {
+            while (true) {
+                delay(60_000L)
+                mainScope.launch { refreshGlanceRow() }
+            }
+        }
+
         pageScope.launch {
             weatherRepo.weatherState.collect { state ->
                 mainScope.launch {
@@ -734,7 +749,10 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         if (!::cardsContainer.isInitialized) return
         // Five cards that say what the five on screen already say do not need drawing again.
         val signature =
-            cards.map { "${it.key}|${it.label}|${it.value}|${it.secondary}|${it.badge}" }
+            cards.map {
+                "${it.key}|${it.label}|${it.value}|${it.secondary}|${it.badge}|" +
+                    "${it.headline}|${it.articleUuid}"
+            }
         if (signature == lastCards) return
         lastCards = signature
         try {
@@ -744,55 +762,86 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         }
     }
 
+    private fun cardShape(card: GlanceCard): String = "${card.key}|${card.headline}"
+
     private fun drawGlanceCards(cards: List<GlanceCard>) {
         val inflater = LayoutInflater.from(inflaterContext)
-        cardsContainer.removeAllViews()
-        for (card in cards) {
-            val view = inflater.inflate(R.layout.overlay_glance_card, cardsContainer, false)
-            view.findViewById<TextView>(R.id.glance_card_label).text = card.label
-            val badge = view.findViewById<TextView>(R.id.glance_card_badge)
-            if (card.badge == null) {
-                badge.visibility = View.GONE
-            } else {
-                badge.text = card.badge
-                badge.visibility = View.VISIBLE
-            }
-            view.findViewById<TextView>(R.id.glance_card_value).text = card.value
-            val secondary = view.findViewById<TextView>(R.id.glance_card_secondary)
-            if (card.secondary == null) {
-                secondary.visibility = View.GONE
-            } else {
-                secondary.text = card.secondary
-                secondary.visibility = View.VISIBLE
-            }
-            // The events card has nowhere to go yet: its tap would open Settings, where nothing
-            // is about events, so it stays not clickable until it has a screen of its own.
-            if (card.key == "events") {
-                view.isClickable = false
-            } else {
-                view.setOnClickListener { openCard(card.key) }
-            }
-            (view as? MaterialCardView)?.let { mini -> frameCard(mini) }
-            view.findViewById<TextView>(R.id.glance_card_label)
-                .setTextColor(color(CardTheme.Colors.TEXT_COLOR_PRIMARY))
-            view.findViewById<TextView>(R.id.glance_card_value)
-                .setTextColor(color(CardTheme.Colors.TEXT_COLOR_PRIMARY))
-            view.findViewById<TextView>(R.id.glance_card_secondary)
-                .setTextColor(color(CardTheme.Colors.TEXT_COLOR_SECONDARY))
-            view.findViewById<TextView>(R.id.glance_card_badge).apply {
-                setTextColor(color(CardTheme.Colors.TEXT_COLOR_SECONDARY))
-                backgroundTintList =
-                    android.content.res.ColorStateList.valueOf(
-                        androidx.core.graphics.ColorUtils.setAlphaComponent(
-                            color(CardTheme.Colors.ACCENT_COLOR),
-                            0x1F,
+        // The same cards in the same order are updated where they are, so a headline's age moving
+        // on does not send the row back to its first card.
+        val sameShape =
+            cardsContainer.childCount == cards.size &&
+                cards.indices.all { cardsContainer.getChildAt(it).tag == cardShape(cards[it]) }
+        if (!sameShape) {
+            cardsContainer.removeAllViews()
+            for (card in cards) {
+                val view = inflater.inflate(
+                    if (card.headline) {
+                        R.layout.overlay_glance_news_card
+                    } else {
+                        R.layout.overlay_glance_card
+                    },
+                    cardsContainer,
+                    false,
+                )
+                view.tag = cardShape(card)
+                (view as? MaterialCardView)?.let { mini -> frameCard(mini) }
+                view.findViewById<TextView>(R.id.glance_card_label)
+                    .setTextColor(color(CardTheme.Colors.TEXT_COLOR_PRIMARY))
+                view.findViewById<TextView>(R.id.glance_card_value)
+                    .setTextColor(color(CardTheme.Colors.TEXT_COLOR_PRIMARY))
+                view.findViewById<TextView>(R.id.glance_card_secondary)
+                    .setTextColor(color(CardTheme.Colors.TEXT_COLOR_SECONDARY))
+                view.findViewById<TextView>(R.id.glance_card_badge).apply {
+                    setTextColor(color(CardTheme.Colors.TEXT_COLOR_SECONDARY))
+                    backgroundTintList =
+                        android.content.res.ColorStateList.valueOf(
+                            androidx.core.graphics.ColorUtils.setAlphaComponent(
+                                color(CardTheme.Colors.ACCENT_COLOR),
+                                0x1F,
+                            )
                         )
-                    )
+                }
+                cardsContainer.addView(view)
             }
-            cardsContainer.addView(view)
+            equaliseCardHeights()
         }
-        // The cards size themselves to their content at his font scale, then every card in the row
-        // is given the tallest card's height, so the row lines up without any of them being cut.
+        cards.forEachIndexed { index, card ->
+            bindGlanceCard(cardsContainer.getChildAt(index), card)
+        }
+    }
+
+    /** What one card says, and what a tap on it does. Runs on the views already in the row. */
+    private fun bindGlanceCard(view: View, card: GlanceCard) {
+        view.findViewById<TextView>(R.id.glance_card_label).text = card.label
+        val badge = view.findViewById<TextView>(R.id.glance_card_badge)
+        if (card.badge == null) {
+            badge.visibility = View.GONE
+        } else {
+            badge.text = card.badge
+            badge.visibility = View.VISIBLE
+        }
+        view.findViewById<TextView>(R.id.glance_card_value).text = card.value
+        val secondary = view.findViewById<TextView>(R.id.glance_card_secondary)
+        if (card.secondary == null) {
+            secondary.visibility = View.GONE
+        } else {
+            secondary.text = card.secondary
+            secondary.visibility = View.VISIBLE
+        }
+        // The events card has nowhere to go yet, and a news card with nothing fresh has nothing
+        // to open, so neither of them takes a tap.
+        val opens = when (card.key) {
+            "events" -> false
+            BreakingNews.LOCAL, BreakingNews.WORLD -> card.articleUuid != null
+            else -> true
+        }
+        view.isClickable = opens
+        view.setOnClickListener(if (opens) View.OnClickListener { openCard(card) } else null)
+    }
+
+    // The cards size themselves to their content at his font scale, then every card in the row is
+    // given the tallest card's height, so the row lines up without any of them being cut.
+    private fun equaliseCardHeights() {
         cardsContainer.post {
             var tallest = 0
             for (index in 0 until cardsContainer.childCount) {
@@ -814,27 +863,36 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
 
     /**
      * A card opens what it stands for: the weather card its own details, the prayer card the
-     * settings page its row lives on. The events card has no such page yet and is not clickable.
-     * A tap may never be able to close the page, so a failure here is written down and the page
-     * carries on.
+     * prayer screen, a news card the story it is showing. The events card has no such page yet
+     * and is not clickable. A tap may never be able to close the page, so a failure here is
+     * written down and the page carries on.
      */
-    private fun openCard(key: String) {
+    private fun openCard(card: GlanceCard) {
         runCatching {
-            when (key) {
-                "weather" -> {
+            when {
+                card.key == "weather" -> {
                     val weather = (weatherRepo.weatherState.value as? WeatherState.Success)?.weather
                     if (weather != null) {
                         WeatherDialogHelper.showDetails(context, weather, null)
                     }
                 }
 
-                "prayer" -> mainScope.launch {
+                card.key == "prayer" -> mainScope.launch {
                     context.safeStartActivity(
                         MainActivity.navigateIntent(context, Routes.PRAYER)
                     )
                 }
+
+                card.articleUuid != null -> mainScope.launch {
+                    context.safeStartActivity(
+                        MainActivity.navigateIntent(
+                            context,
+                            "${Routes.ARTICLE_VIEW}/${card.articleUuid}",
+                        )
+                    )
+                }
             }
-        }.onFailure { recordRowFailure("the $key card", it) }
+        }.onFailure { recordRowFailure("the ${card.key} card", it) }
     }
 
     private fun initList() {

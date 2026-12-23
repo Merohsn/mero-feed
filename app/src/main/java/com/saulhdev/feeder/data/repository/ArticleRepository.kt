@@ -30,12 +30,14 @@ import com.saulhdev.feeder.data.db.models.SyncActionEntity
 import com.saulhdev.feeder.data.db.models.SyncActionType
 import com.saulhdev.feeder.utils.blobFile
 import com.saulhdev.feeder.utils.blobInputStream
+import com.saulhdev.feeder.data.news.BreakingNews
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.map
 import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -150,7 +152,15 @@ class ArticleRepository(
         articlesDao.loadArticleById(id = articleId)
             .flowOn(cc)
 
-    fun getEnabledFeedItems(): Flow<List<FeedItem>> = articlesDao.getAllEnabledFeedItems()
+    /**
+     * Every story the page shows. The breaking sources behind the two news cards are in the
+     * database like any other source, and their stories are reachable from those cards, so they
+     * are left out of the list itself.
+     */
+    fun getEnabledFeedItems(): Flow<List<FeedItem>> =
+        articlesDao.getAllEnabledFeedItems().map { items ->
+            items.filterNot { it.feed?.tag == BreakingNews.TAG }
+        }
         .flowOn(cc)
 
     fun getFeedItemsByTags(tags: Set<String>): Flow<List<FeedItem>> =

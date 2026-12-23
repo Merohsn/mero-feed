@@ -308,6 +308,11 @@
     <string name="open_in_browser">Open in browser</string>
     <string name="more_options">More options</string>
     <string name="time_short_minutes">%1$dm</string>
+    <string name="breaking_local">Local</string>
+    <string name="breaking_world">World</string>
+    <string name="breaking_nothing_new">Nothing new</string>
+    <string name="breaking_no_news">No news yet</string>
+    <string name="breaking_last_seen">last %1$s</string>
     <string name="time_short_hours">%1$dh</string>
     <string name="time_short_days">%1$dd</string>
     <string name="pref_crash_reports">Report a problem</string>
