@@ -57,6 +57,7 @@ import com.saulhdev.feeder.ui.views.DialogMenu
 import com.saulhdev.feeder.ui.views.FilterBottomSheet
 import com.saulhdev.feeder.ui.weather.WeatherDialogHelper
 import com.saulhdev.feeder.utils.LinearLayoutManagerWrapper
+import com.saulhdev.feeder.utils.crash.CrashReporter
 import com.saulhdev.feeder.utils.extensions.safeStartActivity
 import com.saulhdev.feeder.utils.matchesQuery
 import com.saulhdev.feeder.viewmodels.ArticleListViewModel
@@ -454,20 +455,44 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
     /**
      * The card row is the first item of the feed list, so it scrolls off the top with the stories
      * and still scrolls sideways inside the list.
+     *
+     * Built when the list asks for it, not with the page's other fields. The page's init block
+     * builds the list, and a field declared after that block has not been assigned yet when the
+     * init block runs: the list was handed a row adapter that was still null, and that is what
+     * closed the app on 2028 before it drew anything.
      */
-    private val rowAdapter =
+    private val rowAdapter: RecyclerView.Adapter<RecyclerView.ViewHolder> by lazy {
+        buildRowAdapter()
+    }
+
+    /** Row failures already written down, so one broken row does not fill the report list. */
+    private val rowFailuresRecorded = mutableSetOf<String>()
+
+    private fun buildRowAdapter() =
         object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             override fun onCreateViewHolder(
                 parent: ViewGroup,
                 viewType: Int,
             ): RecyclerView.ViewHolder {
+                // The row is never allowed to take the page down with it. If it cannot be built,
+                // the list shows the stories without it and the reason is written where he can
+                // copy it from Settings.
                 val row =
-                    LayoutInflater.from(inflaterContext)
-                        .inflate(R.layout.view_glance_row, parent, false)
-                cardsContainer = row.findViewById(R.id.feed_cards_container)
-                initRowScrolling(row.findViewById(R.id.feed_cards_row))
-                // After the list has laid the row out, not while it is laying it out.
-                row.post { refreshGlanceRow() }
+                    try {
+                        LayoutInflater.from(inflaterContext)
+                            .inflate(R.layout.view_glance_row, parent, false)
+                            .also { view ->
+                                cardsContainer = view.findViewById(R.id.feed_cards_container)
+                                initRowScrolling(view.findViewById(R.id.feed_cards_row))
+                                // After the list has laid the row out, not while it is laying it out.
+                                view.post { refreshGlanceRow() }
+                            }
+                    } catch (throwable: Throwable) {
+                        recordRowFailure("the card row", throwable)
+                        View(parent.context).apply {
+                            layoutParams = ViewGroup.LayoutParams(0, 0)
+                        }
+                    }
                 return object : RecyclerView.ViewHolder(row) {}
             }
 
@@ -475,6 +500,12 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
 
             override fun getItemCount(): Int = 1
         }
+
+    private fun recordRowFailure(where: String, throwable: Throwable) {
+        if (rowFailuresRecorded.add(where)) {
+            CrashReporter.record(where, throwable)
+        }
+    }
 
     private fun initRowScrolling(row: android.widget.HorizontalScrollView) {
         // A sideways drag belongs to the row. The launcher's panel closes itself on a horizontal
@@ -515,6 +546,14 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
 
     private fun renderGlanceCards(cards: List<GlanceCard>) {
         if (!::cardsContainer.isInitialized) return
+        try {
+            drawGlanceCards(cards)
+        } catch (throwable: Throwable) {
+            recordRowFailure("the cards in the row", throwable)
+        }
+    }
+
+    private fun drawGlanceCards(cards: List<GlanceCard>) {
         val inflater = LayoutInflater.from(inflaterContext)
         cardsContainer.removeAllViews()
         for (card in cards) {
@@ -567,11 +606,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         adapter.setTheme(pageTheme)
         recyclerView.apply {
             layoutManager = LinearLayoutManagerWrapper(context, LinearLayoutManager.VERTICAL, false)
-            adapter =
-                androidx.recyclerview.widget.ConcatAdapter(
-                    this@FeedPageView.rowAdapter,
-                    this@FeedPageView.adapter,
-                )
+            adapter = listAdapterWithRow()
         }
 
         fab.setOnClickListener {
@@ -593,6 +628,18 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
             refresh()
         }
     }
+
+    /**
+     * The list's adapter: the card row first, then the stories. If the row cannot be added to the
+     * list at all, the stories are shown on their own rather than the page failing to open.
+     */
+    private fun listAdapterWithRow(): RecyclerView.Adapter<out RecyclerView.ViewHolder> =
+        try {
+            androidx.recyclerview.widget.ConcatAdapter(rowAdapter, adapter)
+        } catch (throwable: Throwable) {
+            recordRowFailure("the card row in the list", throwable)
+            adapter
+        }
 
     /** Draws whichever list the page is showing, through the search the field holds. */
     private fun renderList() {

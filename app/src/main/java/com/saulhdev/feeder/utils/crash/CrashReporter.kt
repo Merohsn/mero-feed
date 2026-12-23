@@ -69,9 +69,21 @@ object CrashReporter {
         doing = step
     }
 
+    /**
+     * Writes a throwable the app caught and carried on from.
+     *
+     * A failure the app survives still has to be readable afterwards, so it lands in the same
+     * folder as a crash and appears in the same list in Settings, where it can be copied. Nothing
+     * is rethrown: the caller has already decided to keep going.
+     */
+    fun record(where: String, throwable: Throwable) {
+        if (appContext == null) return
+        runCatching { write(Thread.currentThread(), throwable, where) }
+    }
+
     fun dir(context: Context): File = File(context.filesDir, "crash-logs")
 
-    private fun write(thread: Thread, throwable: Throwable) {
+    private fun write(thread: Thread, throwable: Throwable, caught: String? = null) {
         val context = appContext ?: return
         val now = Date()
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(now)
@@ -88,7 +100,11 @@ object CrashReporter {
                 appendLine("Build: ${Build.DISPLAY}")
                 appendLine("Locale: ${Locale.getDefault()}")
                 appendLine("Thread: ${thread.name}")
-                doing?.let { appendLine("Doing: $it") }
+                if (caught != null) {
+                    appendLine("Caught: $caught")
+                } else {
+                    doing?.let { appendLine("Doing: $it") }
+                }
                 appendLine()
                 append(stack.take(MAX_CHARS))
             }
