@@ -415,9 +415,9 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         }
         findViewById<ImageButton>(R.id.overlay_search_clear)?.imageTintList =
             android.content.res.ColorStateList.valueOf(secondary)
+        // The search bar is framed like the cards under it, so the top of the page is one family.
         (findViewById<View>(R.id.overlay_search_card) as? MaterialCardView)?.let { card ->
-            card.setCardBackgroundColor(tinted(color(CardTheme.Colors.OVERLAY_BG), PAGE_TINT))
-            card.strokeColor = hairline()
+            frameCard(card)
         }
         findViewById<TextView>(R.id.feed_empty_title)?.setTextColor(textColor)
         findViewById<TextView>(R.id.feed_empty_body)?.setTextColor(secondary)
@@ -830,7 +830,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
 
                 "prayer" -> mainScope.launch {
                     context.safeStartActivity(
-                        MainActivity.navigateIntent(context, "${Routes.MAIN}/1")
+                        MainActivity.navigateIntent(context, Routes.PRAYER)
                     )
                 }
             }

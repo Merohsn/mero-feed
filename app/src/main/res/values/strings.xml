@@ -336,6 +336,12 @@
     <string name="prayer_maghrib">Maghrib</string>
     <string name="prayer_isha">Isha</string>
     <string name="prayer_card_no_place">Set a weather place first</string>
+    <string name="prayer_screen_title">Prayer</string>
+    <string name="prayer_next_in">in %1$s</string>
+    <string name="prayer_month">This month</string>
+    <string name="prayer_change">Change</string>
+    <string name="prayer_close">Close</string>
+    <string name="prayer_unavailable">No times for this place and date.</string>
     <string name="events_card_title">Events</string>
     <string name="events_card_empty">No events yet</string>
     <string name="events_card_empty_hint">Holidays load on their own. Fixtures and school dates need you to choose them first.</string>

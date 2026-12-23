@@ -149,6 +149,12 @@
     <string name="prayer_maghrib">المغرب</string>
     <string name="prayer_isha">العشاء</string>
     <string name="prayer_card_no_place">حدد مكان الطقس أولاً</string>
+    <string name="prayer_screen_title">الصلاة</string>
+    <string name="prayer_next_in">بعد %1$s</string>
+    <string name="prayer_month">هذا الشهر</string>
+    <string name="prayer_change">تغيير</string>
+    <string name="prayer_close">إغلاق</string>
+    <string name="prayer_unavailable">لا توجد أوقات لهذا المكان والتاريخ.</string>
     <string name="events_card_title">المناسبات</string>
     <string name="events_card_empty">لا توجد مناسبات بعد</string>
     <string name="events_card_empty_hint">الأعياد تُحمَّل تلقائياً. المباريات وأيام المدرسة تحتاج أن تختارها أولاً.</string>

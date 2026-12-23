@@ -71,6 +71,10 @@ class MainActivity : ComponentActivity() {
                 uriPattern = DeepLinkUri("$NAV_BASE${Routes.ARTICLE_VIEW}/{uuid}"),
                 serializer = serializer<NavRoute.ArticleView>(),
             ),
+            UriDeepLinkMatcher(
+                uriPattern = DeepLinkUri("$NAV_BASE${Routes.PRAYER}"),
+                serializer = serializer<NavRoute.Prayer>(),
+            ),
         )
 
     override fun onResume() {

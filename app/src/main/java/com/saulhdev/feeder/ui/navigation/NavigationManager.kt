@@ -38,6 +38,7 @@ object Routes {
     const val SETTINGS = "settings"
     const val WEB_VIEW = "web_view"
     const val ARTICLE_VIEW = "article_page"
+    const val PRAYER = "prayer"
 }
 
 sealed class NavItem(
@@ -99,6 +100,8 @@ open class NavRoute : NavKey {
     @Serializable data object OpenSource : NavRoute()
 
     @Serializable data object CrashReports : NavRoute()
+
+    @Serializable data object Prayer : NavRoute()
 
     @Serializable data class WebView(val url: String = "") : NavRoute()
 }
