@@ -118,7 +118,7 @@
         android:backgroundTint="?colorPrimaryContainer"
         android:contentDescription="@string/back_to_top"
         android:drawablePadding="8dp"
-        android:src="@drawable/ic_caret_up"
+        android:src="@drawable/ic_arrow_up_bold"
         android:visibility="gone"
         app:rippleColor="#6D353232" />
 

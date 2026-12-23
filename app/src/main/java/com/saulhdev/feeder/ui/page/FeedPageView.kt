@@ -112,6 +112,9 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
     private var downX = 0f
     private var downY = 0f
 
+    /** Whether the way back to the top is showing, so the scroll listener does not fight itself. */
+    private var fabShown = false
+
     /**
      * Failures already written to the crash area, so one broken row does not fill it.
      *
@@ -590,6 +593,13 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
                 secondary.text = card.secondary
                 secondary.visibility = View.VISIBLE
             }
+            // The events card has nowhere to go yet: its tap would open Settings, where nothing
+            // is about events, so it stays not clickable until it has a screen of its own.
+            if (card.key == "events") {
+                view.isClickable = false
+            } else {
+                view.setOnClickListener { openCard(card.key) }
+            }
             cardsContainer.addView(view)
         }
         // The cards size themselves to their content at his font scale, then every card in the row
@@ -613,6 +623,31 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         }
     }
 
+    /**
+     * A card opens what it stands for: the weather card its own details, the prayer card the
+     * settings page its row lives on. The events card has no such page yet and is not clickable.
+     * A tap may never be able to close the page, so a failure here is written down and the page
+     * carries on.
+     */
+    private fun openCard(key: String) {
+        runCatching {
+            when (key) {
+                "weather" -> {
+                    val weather = (weatherRepo.weatherState.value as? WeatherState.Success)?.weather
+                    if (weather != null) {
+                        WeatherDialogHelper.showDetails(context, weather, null)
+                    }
+                }
+
+                "prayer" -> mainScope.launch {
+                    context.safeStartActivity(
+                        MainActivity.navigateIntent(context, "${Routes.MAIN}/1")
+                    )
+                }
+            }
+        }.onFailure { recordRowFailure("the $key card", it) }
+    }
+
     private fun initList() {
         recyclerView = findViewById(R.id.recycler)
         emptyState = findViewById(R.id.feed_empty_state)
@@ -626,16 +661,24 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         }
 
         fab.setOnClickListener {
-            fab.visibility = View.GONE
-            recyclerView.smoothScrollToPosition(0)
+            // The first item is the card row, so the cards come back into view with the stories.
+            runCatching {
+                fabShown = false
+                fab.hide()
+                recyclerView.smoothScrollToPosition(0)
+            }.onFailure { recordRowFailure("the way back to the top", it) }
         }
         recyclerView.addOnScrollListener(
             object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                    val first =
-                        (recyclerView.layoutManager as LinearLayoutManager)
-                            .findFirstCompletelyVisibleItemPosition()
-                    fab.visibility = if (first > 5) View.VISIBLE else View.GONE
+                    // Shows once the cards have gone off the top, hides again at the top.
+                    runCatching {
+                        val down = recyclerView.computeVerticalScrollOffset() > scrollUpAt()
+                        if (down != fabShown) {
+                            fabShown = down
+                            if (down) fab.show() else fab.hide()
+                        }
+                    }.onFailure { recordRowFailure("the way back to the top", it) }
                 }
             }
         )
@@ -643,6 +686,16 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
             recyclerView.recycledViewPool.clear()
             refresh()
         }
+    }
+
+    /**
+     * How far down the list has to be before the way back to the top is worth showing: past the
+     * cards and a little more, so it appears once they are out of sight and not before.
+     */
+    private fun scrollUpAt(): Int {
+        val density = resources.displayMetrics.density
+        val cards = if (::cardsContainer.isInitialized) cardsContainer.height else 0
+        return (cards + (64 * density).toInt()).coerceAtLeast((200 * density).toInt())
     }
 
     /**
