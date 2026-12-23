@@ -41,6 +41,7 @@ import com.saulhdev.feeder.ui.icons.phosphor.Bug
 import com.saulhdev.feeder.ui.icons.phosphor.CaretUp
 import com.saulhdev.feeder.ui.icons.phosphor.Clock
 import com.saulhdev.feeder.ui.icons.phosphor.CloudArrowDown
+import com.saulhdev.feeder.ui.icons.phosphor.Copyleft
 import com.saulhdev.feeder.ui.icons.phosphor.FunnelSimple
 import com.saulhdev.feeder.ui.icons.phosphor.Hash
 import com.saulhdev.feeder.ui.icons.phosphor.Info
@@ -262,6 +263,15 @@ class FeedPreferences private constructor(val context: Context) : KoinComponent 
         route = NavRoute.CrashReports,
     )
 
+    val licences = StringPref(
+        titleId = R.string.pref_licenses,
+        summaryId = R.string.pref_licenses_summary,
+        icon = Phosphor.Copyleft,
+        key = LICENCES,
+        dataStore = get(),
+        route = NavRoute.License,
+    )
+
     val debugging = BooleanPref(
         titleId = R.string.debug_logcat_printing,
         defaultValue = false,
@@ -337,6 +347,7 @@ class FeedPreferences private constructor(val context: Context) : KoinComponent 
         val BLOCKED_WORDS = stringSetPreferencesKey("pref_blocked_words")
         val ABOUT = stringPreferencesKey("pref_about")
         val CRASH_REPORTS = stringPreferencesKey("pref_crash_reports")
+        val LICENCES = stringPreferencesKey("pref_licences")
         val DEBUG = booleanPreferencesKey("pref_debugging")
         val WEATHER_ENABLED = booleanPreferencesKey("pref_weather_enabled")
         val WEATHER_PROVIDER = stringPreferencesKey("pref_weather_provider")

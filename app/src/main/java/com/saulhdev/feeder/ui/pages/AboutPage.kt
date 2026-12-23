@@ -28,6 +28,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -77,8 +78,6 @@ import com.saulhdev.feeder.ui.components.preferences.PreferenceGroupHeading
 import com.saulhdev.feeder.ui.icons.Phosphor
 import com.saulhdev.feeder.ui.icons.phosphor.BracketsSquare
 import com.saulhdev.feeder.ui.icons.phosphor.GithubLogo
-import com.saulhdev.feeder.ui.icons.phosphor.Megaphone
-import com.saulhdev.feeder.ui.icons.phosphor.TelegramLogo
 import com.saulhdev.feeder.ui.navigation.PageItem
 import com.saulhdev.feeder.ui.theme.kingthingsPrintingkit
 import com.saulhdev.feeder.utils.extensions.launchView
@@ -91,6 +90,7 @@ import java.io.InputStreamReader
 @Composable
 fun AboutPage(onNavigate: (NavKey) -> Unit) {
     val title = stringResource(id = R.string.title_about)
+    val context = LocalContext.current
     ViewWithActionBar(title = title) { paddingValues ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(paddingValues),
@@ -153,6 +153,18 @@ fun AboutPage(onNavigate: (NavKey) -> Unit) {
                         },
                     )
 
+                    ContactLine(
+                        text = stringResource(id = R.string.about_developer_email),
+                        onClick = {
+                            runCatching {
+                                context.launchView(
+                                    "mailto:" + context.getString(R.string.about_developer_email)
+                                )
+                            }
+                        },
+                    )
+                    ContactLine(text = stringResource(id = R.string.about_developer_handle))
+
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(8.dp),
@@ -204,6 +216,19 @@ fun AboutPage(onNavigate: (NavKey) -> Unit) {
     }
 }
 
+/** One line of the app's own contact details, under its name. */
+@Composable
+private fun ContactLine(text: String, onClick: (() -> Unit)? = null) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier =
+            Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                .then(if (onClick == null) Modifier else Modifier.clickable { onClick() }),
+    )
+}
+
 private data class Link(
     val icon: ImageVector,
     @StringRes val labelResId: Int,
@@ -229,21 +254,6 @@ private val links =
             labelResId = R.string.mero_upstream,
             url = "https://github.com/NeoApplications/Neo-Feed",
         ),
-        Link(
-            icon = Phosphor.Megaphone,
-            labelResId = R.string.about_channel,
-            url = "https://t.me/neo_applications",
-        ),
-        Link(
-            icon = Phosphor.TelegramLogo,
-            labelResId = R.string.about_community_telegram,
-            url = "https://t.me/neo_launcher",
-        ),
-        Link(
-            icon = Phosphor.BracketsSquare,
-            labelResId = R.string.about_community_matrix,
-            url = "https://matrix.to/#/#neo-launcher:matrix.org",
-        ),
     )
 
 private val contributors =
@@ -251,14 +261,8 @@ private val contributors =
         TeamMember(
             name = R.string.about_developer,
             descriptionRes = R.string.author_role,
-            photoUrl = "https://avatars.githubusercontent.com/u/6044050",
-            webpage = "https://github.com/saulhdev",
-        ),
-        TeamMember(
-            name = R.string.about_developer2,
-            descriptionRes = R.string.author_role,
-            photoUrl = "https://avatars.githubusercontent.com/u/40302595",
-            webpage = "https://github.com/machiav3lli",
+            photoUrl = "https://avatars.githubusercontent.com/u/94694251",
+            webpage = "https://github.com/Merohsn",
         ),
     )
 

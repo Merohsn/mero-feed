@@ -22,8 +22,9 @@
     <string name="about_community">Community</string>
     <string name="about_community_telegram">Community on Telegram</string>
     <string name="about_community_matrix">Community on Matrix</string>
-    <string name="about_developer" translatable="false">Saul Henriquez</string>
-    <string name="about_developer2" translatable="false">Antonios Hazim</string>
+    <string name="about_developer" translatable="false">Amr Hassan</string>
+    <string name="about_developer_email" translatable="false">amrhassan23@yahoo.com</string>
+    <string name="about_developer_handle" translatable="false">@AmrHassanESL</string>
     <string name="about_build_information">Build info</string>
     <string name="author_role">Developer</string>
     <string name="about_licenses">License</string>
@@ -310,6 +311,8 @@
     <string name="time_short_hours">%1$dh</string>
     <string name="time_short_days">%1$dd</string>
     <string name="pref_crash_reports">Report a problem</string>
+    <string name="pref_licenses">Licences</string>
+    <string name="pref_licenses_summary">GPL-3.0, with the copyright notice of the app this is based on</string>
     <string name="pref_crash_reports_summary">Crashes the app caught, and sources that failed</string>
     <string name="crash_reports_title">Report a problem</string>
     <string name="crash_reports_crashes">Crashes</string>

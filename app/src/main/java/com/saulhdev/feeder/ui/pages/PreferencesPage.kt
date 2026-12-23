@@ -120,7 +120,7 @@ fun PreferencesPage(
             prefs.prayerMethod,
             prefs.weatherCity,
         )
-    val debugPrefs = listOf(prefs.crashReports, prefs.about)
+    val debugPrefs = listOf(prefs.crashReports, prefs.about, prefs.licences)
 
     val openDialog = remember { mutableStateOf(false) }
     var dialogPref by remember { mutableStateOf<Any?>(null) }

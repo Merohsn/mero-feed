@@ -124,6 +124,8 @@
     <string name="time_short_hours">%1$d س</string>
     <string name="time_short_days">%1$d ي</string>
     <string name="pref_crash_reports">الإبلاغ عن مشكلة</string>
+    <string name="pref_licenses">التراخيص</string>
+    <string name="pref_licenses_summary">رخصة GPL-3.0 مع حقوق ناشر التطبيق الأصلي</string>
     <string name="pref_crash_reports_summary">الأعطال التي التقطها التطبيق والمصادر التي فشلت</string>
     <string name="crash_reports_title">الإبلاغ عن مشكلة</string>
     <string name="crash_reports_crashes">الأعطال</string>
