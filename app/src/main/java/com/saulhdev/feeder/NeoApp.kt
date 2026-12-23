@@ -31,8 +31,9 @@ import com.saulhdev.feeder.manager.nextcloud.NextcloudNewsClient
 import com.saulhdev.feeder.manager.service.OverlayBridge
 import com.saulhdev.feeder.utils.AndroidResourceProvider
 import com.saulhdev.feeder.utils.ApplicationCoroutineScope
-import com.saulhdev.feeder.utils.crash.CrashReporter
 import com.saulhdev.feeder.utils.LocationHelper
+import com.saulhdev.feeder.utils.crash.CrashReporter
+import com.saulhdev.feeder.utils.crash.DeathReport
 import com.saulhdev.feeder.utils.ResourceProvider
 import com.saulhdev.feeder.utils.Utilities.Companion.userAgent
 import com.saulhdev.feeder.utils.extensions.ToastMaker
@@ -162,7 +163,10 @@ class NeoApp : MultiDexApplication(), KoinStartup {
 
     override fun onCreate() {
         super.onCreate()
-        // First, so a crash from here on is written to a file instead of vanishing with logcat.
+        // Very first, before anything of the app is built: a death from here on is written where
+        // the next launch can show it, on a screen that needs none of the app to be working.
+        DeathReport.install(this)
+        // Then, so a crash from here on is written to a file instead of vanishing with logcat.
         CrashReporter.install(this)
         instance = this
         // An article left without a source by an older build is swept here rather than lingering.

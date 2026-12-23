@@ -33,11 +33,13 @@ import androidx.work.WorkManager
 import com.saulhdev.feeder.data.content.FeedPreferences
 import com.saulhdev.feeder.data.weather.WeatherRepository
 import com.saulhdev.feeder.manager.localrss.FeedSyncer
+import com.saulhdev.feeder.ui.crash.CrashScreenActivity
 import com.saulhdev.feeder.ui.navigation.AppNavDisplay
 import com.saulhdev.feeder.ui.navigation.NAV_BASE
 import com.saulhdev.feeder.ui.navigation.NavRoute
 import com.saulhdev.feeder.ui.navigation.Routes
 import com.saulhdev.feeder.ui.theme.AppTheme
+import com.saulhdev.feeder.utils.crash.DeathReport
 import com.saulhdev.feeder.utils.extensions.isDarkTheme
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -78,6 +80,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Before the app is built: if the last launch died, show what it said on a plain screen
+        // instead of walking into the same crash again. The screen clears the marker itself.
+        if (DeathReport.hasUnread(this)) {
+            startActivity(Intent(this, CrashScreenActivity::class.java))
+            finish()
+            return
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContent {
             val backStack = rememberNavBackStack(*initBackStack(intent).toTypedArray())

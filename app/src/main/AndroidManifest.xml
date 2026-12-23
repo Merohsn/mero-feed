@@ -67,6 +67,13 @@
 
         </activity>
 
+        <!-- Plain platform theme and framework views only, so it draws when the app cannot. -->
+        <activity
+            android:name=".ui.crash.CrashScreenActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
         <service
             android:name=".manager.service.OverlayService"
             android:enabled="true"
