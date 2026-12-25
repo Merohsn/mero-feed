@@ -193,6 +193,11 @@
     <string name="weather_wind">Wind: %1$s km/h</string>
     <string name="weather_precipitation">Precipitation: %1$s mm</string>
     <string name="weather_max_min">H: %1$s  L: %2$s</string>
+    <string name="weather_updated_now">Updated just now</string>
+    <string name="weather_updated_minutes">Updated %1$d min ago</string>
+    <string name="weather_updated_hours">Updated %1$d h ago</string>
+    <string name="weather_updated_days">Updated %1$d d ago</string>
+    <string name="weather_refresh_failed">Could not refresh. Tap to try again</string>
     <string name="weather_enable_location">Grant location permission</string>
     <string name="weather_use_current_location">Use my current location</string>
     <string name="weather_location_permission_required">Location permission is required for automatic local weather</string>

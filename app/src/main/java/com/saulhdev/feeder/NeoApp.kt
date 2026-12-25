@@ -145,10 +145,16 @@ class NeoApp : MultiDexApplication(), KoinStartup {
                 .readTimeout(20, TimeUnit.SECONDS)
                 .connectionPool(ConnectionPool(5, 5, TimeUnit.MINUTES))
                 .addInterceptor { chain ->
-                    val request = chain.request().newBuilder()
-                        .header("User-Agent", userAgent)
-                        .build()
-                    chain.proceed(request)
+                    val request = chain.request()
+                    // A request that already names itself keeps its own User-Agent. MET Norway
+                    // asks the weather provider to identify the app and a way to reach it, and
+                    // this interceptor used to replace that with a browser-like string on the way
+                    // out, which is the one thing their terms refuse.
+                    if (request.header("User-Agent") == null) {
+                        chain.proceed(request.newBuilder().header("User-Agent", userAgent).build())
+                    } else {
+                        chain.proceed(request)
+                    }
                 }
                 .build()
         }

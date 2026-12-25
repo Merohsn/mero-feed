@@ -23,6 +23,7 @@ import android.util.Log
 import com.saulhdev.feeder.R
 import com.saulhdev.feeder.data.content.FeedPreferences
 import com.saulhdev.feeder.utils.LocationHelper
+import com.saulhdev.feeder.utils.crash.CrashReporter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -179,6 +180,14 @@ class WeatherRepository(
     private var lastFetchAttemptTime = 0L
     private val minFetchIntervalMillis = 5 * 60 * 1000L // 5 minutes retry cooldown
 
+    /**
+     * Whether a failed refresh has been written down yet. The first one goes to the crash area,
+     * where it can be copied, because a weather failure used to reach nothing but the log: the
+     * card simply kept the old numbers and there was no way to tell why. Later failures in the
+     * same run are not written again, so a dead connection cannot fill the list.
+     */
+    private var failureRecorded = false
+
     private data class WeatherConfig(
         val enabled: Boolean,
         val provider: String,
@@ -304,6 +313,10 @@ class WeatherRepository(
                     saveCachedWeather(weatherData, lastFetchTime, customCity)
                 } catch (e: Exception) {
                     Log.e("WeatherRepository", "Failed to fetch weather", e)
+                    if (!failureRecorded) {
+                        failureRecorded = true
+                        CrashReporter.record("the weather refresh", e)
+                    }
                     _weatherState.value = WeatherState.Error(e.localizedMessage ?: "Unknown error")
                 }
             }

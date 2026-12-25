@@ -48,6 +48,7 @@ import com.saulhdev.feeder.data.entity.MenuItem
 import com.saulhdev.feeder.data.glance.GlanceCard
 import com.saulhdev.feeder.data.glance.GlanceCardsSource
 import com.saulhdev.feeder.data.weather.WeatherCode
+import com.saulhdev.feeder.data.weather.WeatherData
 import com.saulhdev.feeder.data.weather.WeatherRepository
 import com.saulhdev.feeder.data.weather.WeatherState
 import com.saulhdev.feeder.manager.localrss.SyncRestClient
@@ -80,6 +81,9 @@ import kotlin.math.roundToInt
  * the stories, which is what made a refresh feel slow.
  */
 private const val RENDER_COALESCE_MS = 250L
+
+/** How often the card asks for a new reading while the page is on screen. */
+private const val WEATHER_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
 
 /**
  * How much of the accent the page's own surfaces carry. The page gets a trace, the cards get
@@ -140,6 +144,12 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
 
     /** What the five cards last said, so an update that changes nothing does not redraw them. */
     private var lastCards: List<String>? = null
+
+    /** The last reading drawn, so the card can say how old it is, failed refresh or not. */
+    private var lastWeather: WeatherData? = null
+
+    /** Whether the last attempt to refresh failed, so the card can say that instead of pretending. */
+    private var weatherRefreshFailed = false
 
     /**
      * Failures already written to the crash area, so one broken row does not fill it.
@@ -320,6 +330,10 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
 
     fun refresh() {
         pageScope.launch { syncClient.syncAllFeeds() }
+        // A pull is him asking for what is on the page to be current, and the weather is on the
+        // page: it is the gesture he reaches for when the card looks stuck, so it renews that too
+        // rather than leaving the card to wait for its own hour.
+        weatherRepo.refreshWeather(force = true)
     }
 
     /** Insets the page's own bars, so both hosts leave the system bars alone in the same way. */
@@ -574,7 +588,21 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         pageScope.launch {
             while (true) {
                 delay(60_000L)
-                mainScope.launch { refreshGlanceRow() }
+                mainScope.launch {
+                    refreshGlanceRow()
+                    // The reading does not change on its own, but its age does.
+                    renderWeatherAge()
+                }
+            }
+        }
+        // A reading that is only ever asked for on a resume sits there for days when the resume
+        // does not come: the pane does not always report one, and the app can stay in the
+        // background. So the card asks on a clock as well. The repository's own hour cache means
+        // this reaches the network at most once an hour, which is what the provider asks for.
+        pageScope.launch {
+            while (true) {
+                delay(WEATHER_REFRESH_INTERVAL_MS)
+                weatherRepo.refreshWeather(force = false)
             }
         }
 
@@ -589,6 +617,8 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
                     when (state) {
                         is WeatherState.Success -> {
                             val weather = state.weather
+                            lastWeather = weather
+                            weatherRefreshFailed = false
                             weatherView.visibility = View.VISIBLE
                             weatherView.findViewById<TextView>(R.id.weather_city_text)?.text =
                                 weather.cityName
@@ -617,6 +647,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
                             weatherView.setOnClickListener {
                                 WeatherDialogHelper.showDetails(context, weather, weatherView)
                             }
+                            renderWeatherAge()
                         }
 
                         is WeatherState.Loading -> {
@@ -629,9 +660,11 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
                         is WeatherState.Error -> {
                             weatherView.findViewById<View>(R.id.weather_progress)?.visibility =
                                 View.GONE
+                            weatherRefreshFailed = true
                             weatherView.setOnClickListener {
                                 weatherRepo.refreshWeather(force = true)
                             }
+                            renderWeatherAge()
                         }
 
                         is WeatherState.LocationPermissionRequired -> {
@@ -645,6 +678,9 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
                                 ?.setText(R.string.weather_enable_location)
                             weatherView.findViewById<View>(R.id.weather_progress)?.visibility =
                                 View.GONE
+                            weatherView
+                                .findViewById<TextView>(R.id.weather_updated_text)
+                                ?.visibility = View.GONE
                             weatherView.setOnClickListener {
                                 val intent =
                                     android.content.Intent(context, MainActivity::class.java).apply {
@@ -660,6 +696,50 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
                     }
                 }
             }
+        }
+
+        // A page that has just been built is a page he is looking at, in the app or in the pane.
+        // Ask once here rather than waiting for a resume that may not come.
+        weatherRepo.refreshWeather(force = false)
+    }
+
+    /**
+     * Says how old the reading on the card is, or that the last attempt to renew it failed.
+     *
+     * A card that shows numbers without saying when they were taken cannot be told apart from a
+     * card that stopped working: that is exactly how a reading from days ago sat there looking
+     * current. The age moves on every minute by itself, so a card that has stopped renewing says
+     * so without him having to guess.
+     */
+    private fun renderWeatherAge() {
+        val view = findViewById<View>(R.id.weather_card) ?: return
+        val ageView = view.findViewById<TextView>(R.id.weather_updated_text) ?: return
+        val weather = lastWeather
+        if (weather == null) {
+            ageView.visibility = View.GONE
+            return
+        }
+        ageView.visibility = View.VISIBLE
+        ageView.text =
+            if (weatherRefreshFailed) {
+                context.getString(R.string.weather_refresh_failed)
+            } else {
+                weatherAgeText(
+                    (System.currentTimeMillis() - weather.lastUpdatedMillis).coerceAtLeast(0L)
+                )
+            }
+    }
+
+    /** "Updated just now", "Updated 12 min ago", "Updated 3 h ago", "Updated 2 d ago". */
+    private fun weatherAgeText(ageMillis: Long): String {
+        val minutes = ageMillis / 60_000L
+        return when {
+            minutes < 2L -> context.getString(R.string.weather_updated_now)
+            minutes < 60L -> context.getString(R.string.weather_updated_minutes, minutes.toInt())
+            minutes < 48L * 60L ->
+                context.getString(R.string.weather_updated_hours, (minutes / 60L).toInt())
+            else ->
+                context.getString(R.string.weather_updated_days, (minutes / (24L * 60L)).toInt())
         }
     }
 
