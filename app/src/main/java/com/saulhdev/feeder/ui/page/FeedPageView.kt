@@ -730,16 +730,28 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
             }
     }
 
-    /** "Updated just now", "Updated 12 min ago", "Updated 3 h ago", "Updated 2 d ago". */
+    /**
+     * "Updated just now", "Updated 12 min ago", "Updated 3 h ago", "Updated 2 d ago", and the same
+     * in Arabic, which needs a different word for the count: one, two, three to ten, and eleven
+     * and up all take a different form, so these are plurals rather than strings.
+     */
     private fun weatherAgeText(ageMillis: Long): String {
         val minutes = ageMillis / 60_000L
+        val res = context.resources
         return when {
             minutes < 2L -> context.getString(R.string.weather_updated_now)
-            minutes < 60L -> context.getString(R.string.weather_updated_minutes, minutes.toInt())
-            minutes < 48L * 60L ->
-                context.getString(R.string.weather_updated_hours, (minutes / 60L).toInt())
-            else ->
-                context.getString(R.string.weather_updated_days, (minutes / (24L * 60L)).toInt())
+            minutes < 60L -> {
+                val count = minutes.toInt()
+                res.getQuantityString(R.plurals.weather_updated_minutes, count, count)
+            }
+            minutes < 48L * 60L -> {
+                val count = (minutes / 60L).toInt()
+                res.getQuantityString(R.plurals.weather_updated_hours, count, count)
+            }
+            else -> {
+                val count = (minutes / (24L * 60L)).toInt()
+                res.getQuantityString(R.plurals.weather_updated_days, count, count)
+            }
         }
     }
 

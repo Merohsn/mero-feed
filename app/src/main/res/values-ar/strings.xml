@@ -205,4 +205,31 @@
     <string name="address_not_saved">لم يُحفظ العنوان</string>
     <string name="address_not_saved_reason">يحتفظ المصدر بعنوانه الحالي. %1$s</string>
     <string name="address_not_a_feed">هذا العنوان لم يُرجع موجزاً يحتوي على عناصر.</string>
+
+    <string name="weather_updated_now">آخر تحديث دلوقتي</string>
+    <string name="weather_refresh_failed">مش قادر يحدّث، دوس تاني</string>
+    <plurals name="weather_updated_minutes">
+        <item quantity="zero">آخر تحديث قبل %1$d دقيقة</item>
+        <item quantity="one">آخر تحديث قبل دقيقة</item>
+        <item quantity="two">آخر تحديث قبل دقيقتين</item>
+        <item quantity="few">آخر تحديث قبل %1$d دقايق</item>
+        <item quantity="many">آخر تحديث قبل %1$d دقيقة</item>
+        <item quantity="other">آخر تحديث قبل %1$d دقيقة</item>
+    </plurals>
+    <plurals name="weather_updated_hours">
+        <item quantity="zero">آخر تحديث قبل %1$d ساعة</item>
+        <item quantity="one">آخر تحديث قبل ساعة</item>
+        <item quantity="two">آخر تحديث قبل ساعتين</item>
+        <item quantity="few">آخر تحديث قبل %1$d ساعات</item>
+        <item quantity="many">آخر تحديث قبل %1$d ساعة</item>
+        <item quantity="other">آخر تحديث قبل %1$d ساعة</item>
+    </plurals>
+    <plurals name="weather_updated_days">
+        <item quantity="zero">آخر تحديث قبل %1$d يوم</item>
+        <item quantity="one">آخر تحديث قبل يوم</item>
+        <item quantity="two">آخر تحديث قبل يومين</item>
+        <item quantity="few">آخر تحديث قبل %1$d أيام</item>
+        <item quantity="many">آخر تحديث قبل %1$d يوم</item>
+        <item quantity="other">آخر تحديث قبل %1$d يوم</item>
+    </plurals>
 </resources>
