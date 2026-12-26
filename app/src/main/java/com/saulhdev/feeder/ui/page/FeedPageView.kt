@@ -58,6 +58,7 @@ import com.saulhdev.feeder.ui.theme.CardTheme
 import com.saulhdev.feeder.ui.views.DialogMenu
 import com.saulhdev.feeder.ui.views.FilterBottomSheet
 import com.saulhdev.feeder.ui.weather.WeatherDialogHelper
+import com.saulhdev.feeder.utils.ApplicationCoroutineScope
 import com.saulhdev.feeder.utils.LinearLayoutManagerWrapper
 import com.saulhdev.feeder.utils.crash.CrashReporter
 import com.saulhdev.feeder.utils.extensions.safeStartActivity
@@ -81,6 +82,9 @@ import kotlin.math.roundToInt
  * the stories, which is what made a refresh feel slow.
  */
 private const val RENDER_COALESCE_MS = 250L
+
+/** How many sources a pull refreshes: the ones behind the stories in front of him. */
+private const val PULL_SOURCE_LIMIT = 24
 
 /** How often the card asks for a new reading while the page is on screen. */
 private const val WEATHER_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
@@ -107,6 +111,7 @@ private const val CARD_TINT = 0.12f
 class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
     private val viewModel: ArticleListViewModel by inject(ArticleListViewModel::class.java)
     private val syncClient: SyncRestClient by inject(SyncRestClient::class.java)
+    private val appScope: ApplicationCoroutineScope by inject(ApplicationCoroutineScope::class.java)
     private val weatherRepo: WeatherRepository by inject(WeatherRepository::class.java)
     private val glanceSource: GlanceCardsSource by inject(GlanceCardsSource::class.java)
     private val prefs: FeedPreferences by inject(FeedPreferences::class.java)
@@ -144,6 +149,9 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
 
     /** What the five cards last said, so an update that changes nothing does not redraw them. */
     private var lastCards: List<String>? = null
+
+    /** The stories the list is showing, so a pull knows which sources are in front of him. */
+    private var shownArticles: List<FeedItem> = emptyList()
 
     /** The last reading drawn, so the card can say how old it is, failed refresh or not. */
     private var lastWeather: WeatherData? = null
@@ -212,7 +220,9 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
             viewModel.articleListState.collect { state ->
                 latestArticles = state.articles
                 syncing = state.isSyncing
-                mainScope.launch { setRefreshing(state.isSyncing) }
+                // The spinner is the pull's own work now, not every pass the app runs: a
+                // background refresh of a hundred and ninety five sources used to turn it for
+                // minutes, which is what he reported.
                 scheduleRender()
             }
         }
@@ -328,8 +338,32 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
             0x22,
         )
 
+    /**
+     * A pull refreshes what he can see.
+     *
+     * It used to force a pass over every source he has, and the spinner was tied to that pass, so
+     * a pull spun for minutes on a list of a hundred and ninety five. Now the sources behind the
+     * stories on the page are fetched first and the spinner clears when they are done; everything
+     * else follows in a background pass that nothing waits for.
+     *
+     * The work runs on the app's scope rather than the page's: closing the pane mid-pull should
+     * not cut a sync in half.
+     */
     fun refresh() {
-        pageScope.launch { syncClient.syncAllFeeds() }
+        val visible =
+            shownArticles.map { it.article.feedId }.distinct().take(PULL_SOURCE_LIMIT)
+        appScope.launch {
+            if (visible.isEmpty()) {
+                // Nothing on the page yet, so there is nothing to put first: fetch everything.
+                runCatching { syncClient.syncAllFeeds(forceNetwork = true) }
+                mainScope.launch { setRefreshing(false) }
+                return@launch
+            }
+            runCatching { syncClient.syncVisibleFeeds(visible) }
+            mainScope.launch { setRefreshing(false) }
+            // The rest of his sources, from behind him, with the ones just fetched left alone.
+            runCatching { syncClient.syncAllFeeds(forceNetwork = false) }
+        }
         // A pull is him asking for what is on the page to be current, and the weather is on the
         // page: it is the gesture he reaches for when the card looks stuck, so it renews that too
         // rather than leaving the card to wait for its own hour.
@@ -1045,6 +1079,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         val source = if (bookmarkVisible) latestBookmarks else latestArticles
         val needle = query.trim()
         val shown = if (needle.isEmpty()) source else source.filter { it.matchesQuery(needle) }
+        shownArticles = shown
         adapter.replace(shown)
         emptyState.visibility = if (shown.isEmpty() && !syncing) View.VISIBLE else View.GONE
     }

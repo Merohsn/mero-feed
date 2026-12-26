@@ -82,7 +82,8 @@ suspend fun syncFeeds(
     feedId: Long = ID_UNSET,
     feedTag: String = "",
     forceNetwork: Boolean = false,
-    minFeedAgeMinutes: Int = 5
+    minFeedAgeMinutes: Int = 5,
+    feedIds: Collection<Long>? = null
 ): Boolean {
     return syncMutex.withLock {
         withContext(singleThreadedSync) {
@@ -92,7 +93,32 @@ suspend fun syncFeeds(
                 feedTag = feedTag,
                 maxFeedItemCount = prefs.itemsPerFeed.getValue().toInt(),
                 forceNetwork = forceNetwork,
-                minFeedAgeMinutes = minFeedAgeMinutes
+                minFeedAgeMinutes = minFeedAgeMinutes,
+                feedIds = feedIds
+            )
+        }
+    }
+}
+
+/**
+ * Refreshes the sources named, now, and returns when they are done.
+ *
+ * This is what a pull waits on. It used to wait on a pass over every source he has, which on a
+ * list of a hundred and ninety five takes minutes, so the spinner turned for minutes. A pull
+ * only has to bring up to date what he is looking at; the rest is fetched by a background pass
+ * that nothing on screen is waiting for.
+ *
+ * It takes the same lock as the background passes, so it never writes the database beside one.
+ */
+suspend fun syncFeedsNow(context: Context, feedIds: Collection<Long>): Boolean {
+    if (feedIds.isEmpty()) return false
+    return syncMutex.withLock {
+        withContext(singleThreadedSync) {
+            syncFeeds(
+                context = context,
+                maxFeedItemCount = prefs.itemsPerFeed.getValue().toInt(),
+                forceNetwork = true,
+                feedIds = feedIds
             )
         }
     }
@@ -104,7 +130,8 @@ internal suspend fun syncFeeds(
     feedTag: String = "",
     maxFeedItemCount: Int = 100,
     forceNetwork: Boolean = false,
-    minFeedAgeMinutes: Int = 5
+    minFeedAgeMinutes: Int = 5,
+    feedIds: Collection<Long>? = null
 ): Boolean {
     var result = false
     val feedsRepo: SourcesRepository by inject(SourcesRepository::class.java)
@@ -134,7 +161,8 @@ internal suspend fun syncFeeds(
                     feedId = feedId,
                     tag = feedTag,
                     staleTime = staleTime,
-                    forceNetwork = forceNetwork
+                    forceNetwork = forceNetwork,
+                    feedIds = feedIds
                 )
 
                 Log.d(TAG, "Feeds to sync: ${feedsToFetch.size}")
@@ -356,9 +384,15 @@ internal suspend fun feedsToSync(
     tag: String,
     staleTime: Long = -1L,
     forceNetwork: Boolean = false,
+    feedIds: Collection<Long>? = null,
 ): List<Feed> {
 
     val sources = when {
+        // A pull names the sources it wants: the ones behind the stories on the page.
+        feedIds != null ->
+            feedIds.distinct().mapNotNull { runCatching { repository.loadFeedById(it) }.getOrNull() }
+                .filter { it.isEnabled }
+
         feedId > 0 -> {
             if (forceNetwork) {
                 repository.loadFeedById(feedId)?.takeIf { it.isEnabled }?.let { listOf(it) }

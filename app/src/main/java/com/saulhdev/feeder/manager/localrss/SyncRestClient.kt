@@ -18,12 +18,25 @@
 
 package com.saulhdev.feeder.manager.localrss
 
+import android.content.Context
 import com.saulhdev.feeder.data.db.ID_ALL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-class SyncRestClient() {
-    suspend fun syncAllFeeds() = withContext(Dispatchers.IO) {
-        requestFeedSync(feedId = ID_ALL, forceNetwork = true)
+class SyncRestClient(private val context: Context) {
+
+    /**
+     * A pass over every source, handed to WorkManager.
+     *
+     * It outlives the page on purpose: he can close the pane while his sources refresh. Nothing
+     * on screen waits for it, so it does not hold a spinner.
+     */
+    suspend fun syncAllFeeds(forceNetwork: Boolean = true) = withContext(Dispatchers.IO) {
+        requestFeedSync(feedId = ID_ALL, forceNetwork = forceNetwork)
+    }
+
+    /** Refreshes the sources named and returns when they are done, for a pull to wait on. */
+    suspend fun syncVisibleFeeds(feedIds: Collection<Long>): Boolean = withContext(Dispatchers.IO) {
+        syncFeedsNow(context = context, feedIds = feedIds)
     }
 }

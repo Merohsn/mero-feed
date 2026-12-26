@@ -102,7 +102,7 @@ class NeoApp : MultiDexApplication(), KoinStartup {
         singleOf(::GlanceCardsSource)
         singleOf(::BreakingNewsRepository)
         singleOf(::SourcesRepository)
-        singleOf(::SyncRestClient)
+        single { SyncRestClient(this@NeoApp) }
         singleOf(::MastodonStorage)
         singleOf(::MastodonAuth)
         singleOf(::MastodonApi)
