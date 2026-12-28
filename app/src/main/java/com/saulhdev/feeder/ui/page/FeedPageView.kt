@@ -98,6 +98,9 @@ private val PRAYER_LABELS =
 /** How many sources a pull refreshes: the ones behind the stories in front of him. */
 private const val PULL_SOURCE_LIMIT = 24
 
+/** The most of the screen the weather card may take before its own content scrolls. */
+private const val WEATHER_CARD_MAX_SCREEN_SHARE = 0.55f
+
 /** How often the card asks for a new reading while the page is on screen. */
 private const val WEATHER_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
 
@@ -760,6 +763,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
                     (System.currentTimeMillis() - weather.lastUpdatedMillis).coerceAtLeast(0L)
                 )
             }
+        capWeatherCard()
     }
 
     /**
@@ -830,6 +834,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
             for (index in 0 until row.childCount) {
                 bindPrayerColumn(row.getChildAt(index), null, false)
             }
+            capWeatherCard()
             return
         }
         val day = next.today
@@ -851,6 +856,31 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
                 context.getString(next.labelRes),
                 clock(next.atMillis),
             )
+        capWeatherCard()
+    }
+
+    /**
+     * Keeps the card to a share of the screen and lets its own content scroll inside that.
+     *
+     * At his font size the card can grow taller than the page, and a card that pushes the stories
+     * off the screen is worse than one that scrolls. The height is set to what the content needs
+     * or to the cap, whichever is smaller, so the card only scrolls when it has to.
+     */
+    private fun capWeatherCard() {
+        val scroll = findViewById<View>(R.id.weather_scroll) as? ViewGroup ?: return
+        val content = scroll.getChildAt(0) ?: return
+        val cap = (resources.displayMetrics.heightPixels * WEATHER_CARD_MAX_SCREEN_SHARE).toInt()
+        scroll.post {
+            val natural = content.measuredHeight
+            if (natural > 0) {
+                val wanted = natural.coerceAtMost(cap)
+                val params = scroll.layoutParams
+                if (params != null && params.height != wanted) {
+                    params.height = wanted
+                    scroll.layoutParams = params
+                }
+            }
+        }
     }
 
     /** One prayer in the row: its time, in the accent colour when it is the one coming next. */
