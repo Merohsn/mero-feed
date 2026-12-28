@@ -45,8 +45,7 @@ import com.saulhdev.feeder.R
 import com.saulhdev.feeder.data.content.FeedPreferences
 import com.saulhdev.feeder.data.db.models.FeedItem
 import com.saulhdev.feeder.data.entity.MenuItem
-import com.saulhdev.feeder.data.glance.GlanceCard
-import com.saulhdev.feeder.data.glance.GlanceCardsSource
+import com.saulhdev.feeder.data.prayer.PrayerTimesRepository
 import com.saulhdev.feeder.data.weather.WeatherCode
 import com.saulhdev.feeder.data.weather.WeatherData
 import com.saulhdev.feeder.data.weather.WeatherRepository
@@ -74,6 +73,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import org.koin.core.component.KoinComponent
 import org.koin.java.KoinJavaComponent.inject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -82,6 +84,16 @@ import kotlin.math.roundToInt
  * the stories, which is what made a refresh feel slow.
  */
 private const val RENDER_COALESCE_MS = 250L
+
+/** The five prayers in the order the weather card lists them. Sunrise is not a prayer. */
+private val PRAYER_LABELS =
+    listOf(
+        R.string.prayer_fajr,
+        R.string.prayer_dhuhr,
+        R.string.prayer_asr,
+        R.string.prayer_maghrib,
+        R.string.prayer_isha,
+    )
 
 /** How many sources a pull refreshes: the ones behind the stories in front of him. */
 private const val PULL_SOURCE_LIMIT = 24
@@ -113,7 +125,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
     private val syncClient: SyncRestClient by inject(SyncRestClient::class.java)
     private val appScope: ApplicationCoroutineScope by inject(ApplicationCoroutineScope::class.java)
     private val weatherRepo: WeatherRepository by inject(WeatherRepository::class.java)
-    private val glanceSource: GlanceCardsSource by inject(GlanceCardsSource::class.java)
+    private val prayerRepo: PrayerTimesRepository by inject(PrayerTimesRepository::class.java)
     private val prefs: FeedPreferences by inject(FeedPreferences::class.java)
 
     private val pageScope = CoroutineScope(Dispatchers.IO) + CoroutineName("FeedPageView")
@@ -123,7 +135,6 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
     private lateinit var recyclerView: RecyclerView
     private lateinit var emptyState: View
     private lateinit var searchInput: EditText
-    private lateinit var cardsContainer: LinearLayout
     private lateinit var titleView: TextView
     private lateinit var fab: FloatingActionButton
 
@@ -135,8 +146,6 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
     private var bookmarkVisible = false
     private var bookmarkJob: Job? = null
     private var syncing = false
-    private var downX = 0f
-    private var downY = 0f
 
     /** Whether the way back to the top is showing, so the scroll listener does not fight itself. */
     private var fabShown = false
@@ -146,9 +155,6 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
 
     /** False until the page has drawn a list once, so the first draw is not held back. */
     private var hasRendered = false
-
-    /** What the five cards last said, so an update that changes nothing does not redraw them. */
-    private var lastCards: List<String>? = null
 
     /** The stories the list is showing, so a pull knows which sources are in front of him. */
     private var shownArticles: List<FeedItem> = emptyList()
@@ -183,23 +189,6 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
      * inherit the context of the views they are added to.
      */
     private val inflaterContext: Context = ContextThemeWrapper(context, R.style.AppTheme)
-
-    /**
-     * The card row, as the first item of the feed list: it scrolls off the top with the stories
-     * and still scrolls sideways inside the list.
-     *
-     * Declared above the init block, like everything else the constructor reads. Kotlin assigns
-     * fields in the order they are written, so a property written below the block is still null
-     * while the constructor runs, and the list is built in there: it reads this. The same
-     * ordering mistake is behind the crash in 2028, 2029, 2030 and 2031.
-     *
-     * A `by lazy` property is two fields: the delegate is created with the other fields, and the
-     * value is made on first use. So the delegate has to be above the block as well, not just the
-     * property, or reading it during construction throws on a null delegate.
-     */
-    private val rowAdapter: RecyclerView.Adapter<RecyclerView.ViewHolder> by lazy {
-        buildRowAdapter()
-    }
 
     init {
         LayoutInflater.from(inflaterContext).inflate(R.layout.view_feed_page, this, true)
@@ -257,13 +246,8 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         renderJob =
             pageScope.launch {
                 if (!first) delay(RENDER_COALESCE_MS)
-                val unread = latestArticles.count { !it.article.isRead }
-                val cards =
-                    runCatching { glanceSource.cards(unread, latestBookmarks.size) }
-                        .getOrDefault(emptyList())
                 mainScope.launch {
                     hasRendered = true
-                    renderGlanceCards(cards)
                     renderList()
                 }
             }
@@ -290,14 +274,14 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
 
     /** Lets a host with its own palette, the launcher's pane, hand it to the cards. */
     fun setPageTheme(theme: SparseIntArray) {
-        // A host that hands over the same colours again must not make the row redraw for nothing.
+        // A host that hands over the same colours again must not make the page redraw for nothing.
         if (::adapter.isInitialized && sameColors(theme, pageTheme)) return
         pageTheme = theme
         if (::adapter.isInitialized) {
             adapter.setTheme(theme)
             applyThemeToChrome()
             applyPageColors()
-            refreshGlanceRow()
+            renderPrayerTimes()
         }
     }
 
@@ -612,20 +596,21 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
             }
         }
 
-        // The prayer card follows the method he picks, and a headline's age moves on by itself:
-        // both refresh the row without waiting for the next weather reading to change.
+        // The prayer times follow the method he picks, and they move on by themselves as the day
+        // does, without waiting for the next weather reading to change.
         pageScope.launch {
             prefs.prayerMethod.get().collect {
-                mainScope.launch { refreshGlanceRow() }
+                mainScope.launch { renderPrayerTimes() }
             }
         }
         pageScope.launch {
             while (true) {
                 delay(60_000L)
                 mainScope.launch {
-                    refreshGlanceRow()
-                    // The reading does not change on its own, but its age does.
+                    // The reading does not change on its own, but its age does, and the next
+                    // prayer moves on the same clock.
                     renderWeatherAge()
+                    renderPrayerTimes()
                 }
             }
         }
@@ -643,7 +628,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         pageScope.launch {
             weatherRepo.weatherState.collect { state ->
                 mainScope.launch {
-                    refreshGlanceRow()
+                    renderPrayerTimes()
                     if (!prefs.weatherProvider.getValue()) {
                         weatherView.visibility = View.GONE
                         return@launch
@@ -732,6 +717,19 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
             }
         }
 
+        initPrayerBlock(weatherView)
+
+        // The card's own refresh button: the reading he can see, renewed when he asks rather
+        // than when the hour is up. Its tint is set here rather than in the layout so it follows
+        // the palette the page is drawn with.
+        weatherView.findViewById<ImageButton>(R.id.weather_refresh)?.apply {
+            imageTintList =
+                android.content.res.ColorStateList.valueOf(
+                    color(CardTheme.Colors.TEXT_COLOR_SECONDARY)
+                )
+            setOnClickListener { weatherRepo.refreshWeather(force = true) }
+        }
+
         // A page that has just been built is a page he is looking at, in the app or in the pane.
         // Ask once here rather than waiting for a resume that may not come.
         weatherRepo.refreshWeather(force = false)
@@ -789,40 +787,91 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         }
     }
 
-    private fun buildRowAdapter() =
-        object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-            override fun onCreateViewHolder(
-                parent: ViewGroup,
-                viewType: Int,
-            ): RecyclerView.ViewHolder {
-                // The row is never allowed to take the page down with it. If it cannot be built,
-                // the list shows the stories without it and the reason is written where he can
-                // copy it from Settings.
-                val row =
-                    try {
-                        LayoutInflater.from(inflaterContext)
-                            .inflate(R.layout.view_glance_row, parent, false)
-                            .also { view ->
-                                cardsContainer = view.findViewById(R.id.feed_cards_container)
-                                // A new row starts empty, so what was drawn before no longer counts.
-                                lastCards = null
-                                initRowScrolling(view.findViewById(R.id.feed_cards_row))
-                                // After the list has laid the row out, not while it is laying it out.
-                                view.post { refreshGlanceRow() }
-                            }
-                    } catch (throwable: Throwable) {
-                        recordRowFailure("the card row", throwable)
-                        View(parent.context).apply {
-                            layoutParams = ViewGroup.LayoutParams(0, 0)
-                        }
-                    }
-                return object : RecyclerView.ViewHolder(row) {}
+    /**
+     * The prayer times inside the weather card: the next one named above, today's five below it.
+     *
+     * The five columns are built once and then only re-labelled, so a change of method or a
+     * passing hour does not rebuild the card. The whole block opens the prayer screen, which is
+     * where the month table and the calculation method live.
+     */
+    private fun initPrayerBlock(weatherView: View) {
+        val block = weatherView.findViewById<View>(R.id.weather_prayer_block) ?: return
+        val row = weatherView.findViewById<LinearLayout>(R.id.weather_prayer_row) ?: return
+        if (row.childCount == 0) {
+            for (labelRes in PRAYER_LABELS) {
+                val column =
+                    LayoutInflater.from(inflaterContext)
+                        .inflate(R.layout.item_weather_prayer, row, false)
+                column.findViewById<TextView>(R.id.weather_prayer_name)?.text =
+                    context.getString(labelRes)
+                row.addView(column)
             }
-
-            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) = Unit
-
-            override fun getItemCount(): Int = 1
         }
+        block.setOnClickListener {
+            runCatching {
+                context.safeStartActivity(MainActivity.navigateIntent(context, Routes.PRAYER))
+            }.onFailure { recordRowFailure("the prayer times", it) }
+        }
+        renderPrayerTimes()
+    }
+
+    /**
+     * What the prayer block says right now, worked out from the one place that decides it, so the
+     * card and the prayer screen can never disagree. Cheap enough to run on the minute.
+     */
+    private fun renderPrayerTimes() {
+        val weatherView = findViewById<View>(R.id.weather_card) ?: return
+        val row = weatherView.findViewById<LinearLayout>(R.id.weather_prayer_row) ?: return
+        val nextView = weatherView.findViewById<TextView>(R.id.weather_prayer_next) ?: return
+        val next = runCatching { prayerRepo.next() }.getOrNull()
+        if (next == null) {
+            // No place yet, which means the weather card has none either: say what to do, quietly.
+            nextView.text = context.getString(R.string.prayer_card_no_place)
+            for (index in 0 until row.childCount) {
+                bindPrayerColumn(row.getChildAt(index), null, false)
+            }
+            return
+        }
+        val day = next.today
+        val times = listOf(day.fajr, day.dhuhr, day.asr, day.maghrib, day.isha)
+        // After Isha the next prayer is tomorrow's Fajr: the row shows today's times, so nothing
+        // in it is marked and the line above says which one is coming, and that it is tomorrow.
+        val nextIndex = if (next.tomorrow) -1 else PRAYER_LABELS.indexOf(next.labelRes)
+        for (index in 0 until row.childCount) {
+            bindPrayerColumn(
+                column = row.getChildAt(index),
+                time = times.getOrNull(index)?.let { clock(it) },
+                next = index == nextIndex,
+            )
+        }
+        nextView.text =
+            context.getString(
+                if (next.tomorrow) R.string.weather_prayer_next_tomorrow
+                else R.string.weather_prayer_next,
+                context.getString(next.labelRes),
+                clock(next.atMillis),
+            )
+    }
+
+    /** One prayer in the row: its time, in the accent colour when it is the one coming next. */
+    private fun bindPrayerColumn(column: View, time: String?, next: Boolean) {
+        val name = column.findViewById<TextView>(R.id.weather_prayer_name) ?: return
+        val value = column.findViewById<TextView>(R.id.weather_prayer_time) ?: return
+        name.setTextColor(color(CardTheme.Colors.TEXT_COLOR_SECONDARY))
+        value.setTextColor(
+            if (next) color(CardTheme.Colors.ACCENT_COLOR)
+            else color(CardTheme.Colors.TEXT_COLOR_PRIMARY)
+        )
+        if (time == null) {
+            value.visibility = View.GONE
+        } else {
+            value.text = time
+            value.visibility = View.VISIBLE
+        }
+    }
+
+    private fun clock(millis: Long): String =
+        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(millis))
 
     private fun recordRowFailure(where: String, throwable: Throwable) {
         // Writing a failure down must never become a failure of its own.
@@ -831,185 +880,6 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
                 CrashReporter.record(where, throwable)
             }
         }
-    }
-
-    private fun initRowScrolling(row: android.widget.HorizontalScrollView) {
-        // A sideways drag belongs to the row. The launcher's panel closes itself on a horizontal
-        // drag and the list takes vertical ones, so the row claims the gesture as soon as it is
-        // clearly sideways rather than losing it to whatever is around it.
-        row.setOnTouchListener { view, event ->
-            when (event.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> {
-                    downX = event.x
-                    downY = event.y
-                }
-
-                android.view.MotionEvent.ACTION_MOVE -> {
-                    if (kotlin.math.abs(event.x - downX) > kotlin.math.abs(event.y - downY)) {
-                        view.parent?.requestDisallowInterceptTouchEvent(true)
-                    }
-                }
-
-                android.view.MotionEvent.ACTION_UP,
-                android.view.MotionEvent.ACTION_CANCEL -> {
-                    view.parent?.requestDisallowInterceptTouchEvent(false)
-                }
-            }
-            false
-        }
-    }
-
-    private fun refreshGlanceRow() {
-        if (!::cardsContainer.isInitialized) return
-        pageScope.launch {
-            val unread = latestArticles.count { !it.article.isRead }
-            val cards =
-                runCatching { glanceSource.cards(unread, latestBookmarks.size) }
-                    .getOrDefault(emptyList())
-            mainScope.launch { renderGlanceCards(cards) }
-        }
-    }
-
-    private fun renderGlanceCards(cards: List<GlanceCard>) {
-        if (!::cardsContainer.isInitialized) return
-        // Five cards that say what the five on screen already say do not need drawing again.
-        val signature =
-            cards.map {
-                "${it.key}|${it.label}|${it.value}|${it.secondary}|${it.badge}|" +
-                    "${it.headline}|${it.articleUuid}"
-            }
-        if (signature == lastCards) return
-        lastCards = signature
-        try {
-            drawGlanceCards(cards)
-        } catch (throwable: Throwable) {
-            recordRowFailure("the cards in the row", throwable)
-        }
-    }
-
-    private fun cardShape(card: GlanceCard): String = "${card.key}|${card.headline}"
-
-    private fun drawGlanceCards(cards: List<GlanceCard>) {
-        val inflater = LayoutInflater.from(inflaterContext)
-        // The same cards in the same order are updated where they are, so a headline's age moving
-        // on does not send the row back to its first card.
-        val sameShape =
-            cardsContainer.childCount == cards.size &&
-                cards.indices.all { cardsContainer.getChildAt(it).tag == cardShape(cards[it]) }
-        if (!sameShape) {
-            cardsContainer.removeAllViews()
-            for (card in cards) {
-                val view = inflater.inflate(
-                    if (card.headline) {
-                        R.layout.overlay_glance_news_card
-                    } else {
-                        R.layout.overlay_glance_card
-                    },
-                    cardsContainer,
-                    false,
-                )
-                view.tag = cardShape(card)
-                (view as? MaterialCardView)?.let { mini -> frameCard(mini) }
-                view.findViewById<TextView>(R.id.glance_card_label)
-                    .setTextColor(color(CardTheme.Colors.TEXT_COLOR_PRIMARY))
-                view.findViewById<TextView>(R.id.glance_card_value)
-                    .setTextColor(color(CardTheme.Colors.TEXT_COLOR_PRIMARY))
-                view.findViewById<TextView>(R.id.glance_card_secondary)
-                    .setTextColor(color(CardTheme.Colors.TEXT_COLOR_SECONDARY))
-                view.findViewById<TextView>(R.id.glance_card_badge).apply {
-                    setTextColor(color(CardTheme.Colors.TEXT_COLOR_SECONDARY))
-                    backgroundTintList =
-                        android.content.res.ColorStateList.valueOf(
-                            androidx.core.graphics.ColorUtils.setAlphaComponent(
-                                color(CardTheme.Colors.ACCENT_COLOR),
-                                0x1F,
-                            )
-                        )
-                }
-                cardsContainer.addView(view)
-            }
-            equaliseCardHeights()
-        }
-        cards.forEachIndexed { index, card ->
-            bindGlanceCard(cardsContainer.getChildAt(index), card)
-        }
-    }
-
-    /** What one card says, and what a tap on it does. Runs on the views already in the row. */
-    private fun bindGlanceCard(view: View, card: GlanceCard) {
-        view.findViewById<TextView>(R.id.glance_card_label).text = card.label
-        val badge = view.findViewById<TextView>(R.id.glance_card_badge)
-        if (card.badge == null) {
-            badge.visibility = View.GONE
-        } else {
-            badge.text = card.badge
-            badge.visibility = View.VISIBLE
-        }
-        view.findViewById<TextView>(R.id.glance_card_value).text = card.value
-        val secondary = view.findViewById<TextView>(R.id.glance_card_secondary)
-        if (card.secondary == null) {
-            secondary.visibility = View.GONE
-        } else {
-            secondary.text = card.secondary
-            secondary.visibility = View.VISIBLE
-        }
-        // A card takes a tap only when it has somewhere to go: the prayer card its screen, a
-        // story card the story it is showing. The events card has no page yet, a news card with
-        // nothing fresh has nothing to open, and the unread and saved counts are numbers with no
-        // page behind them, so none of those takes a tap. A tap that goes nowhere is worse than
-        // no tap: it swallows the press with a ripple and looks like the page ignored him.
-        val opens = card.key == "prayer" || card.articleUuid != null
-        view.isClickable = opens
-        view.setOnClickListener(if (opens) View.OnClickListener { openCard(card) } else null)
-    }
-
-    // The cards size themselves to their content at his font scale, then every card in the row is
-    // given the tallest card's height, so the row lines up without any of them being cut.
-    private fun equaliseCardHeights() {
-        cardsContainer.post {
-            var tallest = 0
-            for (index in 0 until cardsContainer.childCount) {
-                tallest = maxOf(tallest, cardsContainer.getChildAt(index).height)
-            }
-            if (tallest > 0) {
-                for (index in 0 until cardsContainer.childCount) {
-                    val card = cardsContainer.getChildAt(index)
-                    if (card.height != tallest) {
-                        card.layoutParams =
-                            (card.layoutParams as ViewGroup.MarginLayoutParams).apply {
-                                height = tallest
-                            }
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * A card opens what it stands for: the prayer card the prayer screen, a news card the story it
-     * is showing. Only those two reach here; [bindGlanceCard] leaves every card without somewhere
-     * to go untappable, so there is no branch here for one. A tap may never be able to close the
-     * page, so a failure here is written down and the page carries on.
-     */
-    private fun openCard(card: GlanceCard) {
-        runCatching {
-            when {
-                card.key == "prayer" -> mainScope.launch {
-                    context.safeStartActivity(
-                        MainActivity.navigateIntent(context, Routes.PRAYER)
-                    )
-                }
-
-                card.articleUuid != null -> mainScope.launch {
-                    context.safeStartActivity(
-                        MainActivity.navigateIntent(
-                            context,
-                            "${Routes.ARTICLE_VIEW}/${card.articleUuid}",
-                        )
-                    )
-                }
-            }
-        }.onFailure { recordRowFailure("the ${card.key} card", it) }
     }
 
     private fun initList() {
@@ -1021,7 +891,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         adapter.setTheme(pageTheme)
         recyclerView.apply {
             layoutManager = LinearLayoutManagerWrapper(context, LinearLayoutManager.VERTICAL, false)
-            adapter = listAdapterWithRow()
+            adapter = this@FeedPageView.adapter
         }
 
         fab.setOnClickListener {
@@ -1054,25 +924,14 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
 
     /**
      * How far down the list has to be before the way back to the top is worth showing: past the
-     * cards and a little more, so it appears once they are out of sight and not before.
+     * header, the search and the weather card, and a little more, so it appears once all of that
+     * is out of sight and not before.
      */
     private fun scrollUpAt(): Int {
         val density = resources.displayMetrics.density
-        val cards = if (::cardsContainer.isInitialized) cardsContainer.height else 0
-        return (cards + (64 * density).toInt()).coerceAtLeast((200 * density).toInt())
+        val header = findViewById<View>(R.id.app_bar)?.height ?: 0
+        return (header + (64 * density).toInt()).coerceAtLeast((200 * density).toInt())
     }
-
-    /**
-     * The list's adapter: the card row first, then the stories. If the row cannot be added to the
-     * list at all, the stories are shown on their own rather than the page failing to open.
-     */
-    private fun listAdapterWithRow(): RecyclerView.Adapter<out RecyclerView.ViewHolder> =
-        try {
-            androidx.recyclerview.widget.ConcatAdapter(rowAdapter, adapter)
-        } catch (throwable: Throwable) {
-            recordRowFailure("the card row in the list", throwable)
-            adapter
-        }
 
     /** Draws whichever list the page is showing, through the search the field holds. */
     private fun renderList() {

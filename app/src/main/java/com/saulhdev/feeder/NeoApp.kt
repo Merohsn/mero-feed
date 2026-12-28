@@ -12,7 +12,6 @@ import com.jakewharton.threetenabp.AndroidThreeTen
 import com.saulhdev.feeder.data.account.AccountStorage
 import com.saulhdev.feeder.data.content.FeedPreferences.Companion.prefsModule
 import com.saulhdev.feeder.data.db.NeoFeedDb
-import com.saulhdev.feeder.data.glance.GlanceCardsSource
 import com.saulhdev.feeder.data.repository.ArticleRepository
 import com.saulhdev.feeder.data.repository.SourcesRepository
 import com.saulhdev.feeder.data.source.NewsSourceRegistry
@@ -99,7 +98,6 @@ class NeoApp : MultiDexApplication(), KoinStartup {
         single { get<NeoFeedDb>().feedSourceDao() }
         single { get<NeoFeedDb>().syncQueueDao() }
         singleOf(::ArticleRepository)
-        singleOf(::GlanceCardsSource)
         singleOf(::BreakingNewsRepository)
         singleOf(::SourcesRepository)
         single { SyncRestClient(this@NeoApp) }
@@ -183,10 +181,11 @@ class NeoApp : MultiDexApplication(), KoinStartup {
         applicationCoroutineScope.launch {
             runCatching { articleRepository.purgeOrphanArticles() }
         }
-        // The two sources behind the breaking cards are put in place here, once, and then kept
-        // fresh by the sync that already runs; they are never added to the lists he sees.
+        // The two hidden sources behind the breaking cards went with the cards. A build from
+        // before this one put them in his database, so they are taken out here, and the articles
+        // they brought are swept with them rather than sitting in the list with no source.
         applicationCoroutineScope.launch {
-            runCatching { breakingNewsRepository.ensureSources() }
+            runCatching { breakingNewsRepository.removeSources() }
         }
         // TODO remove on future release
         AndroidThreeTen.init(this)

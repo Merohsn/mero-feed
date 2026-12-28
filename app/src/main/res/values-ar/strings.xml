@@ -232,4 +232,8 @@
         <item quantity="many">آخر تحديث قبل %1$d يوم</item>
         <item quantity="other">آخر تحديث قبل %1$d يوم</item>
     </plurals>
+
+    <string name="weather_refresh">تحديث الطقس</string>
+    <string name="weather_prayer_next">الصلاة الجاية · %1$s %2$s</string>
+    <string name="weather_prayer_next_tomorrow">الصلاة الجاية · %1$s %2$s بكرة</string>
 </resources>
