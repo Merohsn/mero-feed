@@ -141,8 +141,12 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
      * card covers most of the top of the page, so most drags start there, and the list under it
      * never saw them. As a list item it scrolls up and away with the stories and a drag on it
      * scrolls the feed, which is the rule he has stated twice.
+     *
+     * Null only if the card could not be built at all, in which case the feed still opens without
+     * it. Build 2048 died on launch because the card was inflated into a list that had no
+     * LayoutManager yet; see [inflateWeatherCard].
      */
-    private lateinit var weatherCard: View
+    private var weatherCard: View? = null
     private lateinit var emptyState: View
     private lateinit var searchInput: EditText
     private lateinit var titleView: TextView
@@ -596,7 +600,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
     }
 
     private fun initWeather() {
-        val weatherView = weatherCard
+        val weatherView = weatherCardOrNull() ?: return
 
         pageScope.launch {
             prefs.weatherProvider.get().collect { enabled ->
@@ -870,8 +874,31 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
             )
     }
 
-    /** The card, once it has been built. Null before that, and never after. */
-    private fun weatherCardOrNull(): View? = if (::weatherCard.isInitialized) weatherCard else null
+    /** The card, once the list has built it. */
+    private fun weatherCardOrNull(): View? = weatherCard
+
+    /**
+     * Builds the weather card for the feed's list.
+     *
+     * A RecyclerView that is asked to make a child's LayoutParams while it has no LayoutManager
+     * throws, and it is the parent that is asked, not the child: that is what took 2048 down on
+     * every launch, because the card was inflated before the list had a manager. The manager is
+     * set first where this is called, and this sets one itself if it is ever handed a bare list,
+     * so the order cannot break it again, on this page or on any other host that reuses it.
+     * A card that still fails to build costs the feed its card, not the page.
+     */
+    private fun inflateWeatherCard(parent: RecyclerView): View? {
+        if (parent.layoutManager == null) {
+            parent.layoutManager =
+                LinearLayoutManagerWrapper(context, LinearLayoutManager.VERTICAL, false)
+        }
+        return runCatching {
+                LayoutInflater.from(inflaterContext)
+                    .inflate(R.layout.widget_weather_header, parent, false)
+            }
+            .onFailure { recordRowFailure("the weather card", it) }
+            .getOrNull()
+    }
 
     /** One prayer in the row: its time, in the accent colour when it is the one coming next. */
     private fun bindPrayerColumn(column: View, time: String?, next: Boolean) {
@@ -909,16 +936,14 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
 
         adapter = FeedAdapter()
         adapter.setTheme(pageTheme)
+        recyclerView.layoutManager =
+            LinearLayoutManagerWrapper(context, LinearLayoutManager.VERTICAL, false)
         // Built here rather than by the adapter's first bind, so the card exists from the moment
-        // the page is put together: the weather code binds to it in the same construction.
-        weatherCard =
-            LayoutInflater.from(inflaterContext)
-                .inflate(R.layout.widget_weather_header, recyclerView, false)
-        adapter.headerView = weatherCard
-        recyclerView.apply {
-            layoutManager = LinearLayoutManagerWrapper(context, LinearLayoutManager.VERTICAL, false)
-            adapter = this@FeedPageView.adapter
-        }
+        // the page is put together: the weather code binds to it in the same construction. The
+        // list must have its LayoutManager before this line, never after.
+        weatherCard = inflateWeatherCard(recyclerView)
+        weatherCard?.let { adapter.headerView = it }
+        recyclerView.adapter = adapter
 
         fab.setOnClickListener {
             // The first item is the card row, so the cards come back into view with the stories.
