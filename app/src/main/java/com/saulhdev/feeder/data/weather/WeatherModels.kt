@@ -34,7 +34,12 @@ data class WeatherData(
     val minTemp: Double,
     val unit: String = "°C",
     val hourly: List<HourlyWeather> = emptyList(),
-    val lastUpdatedMillis: Long = System.currentTimeMillis()
+    val lastUpdatedMillis: Long = System.currentTimeMillis(),
+    /**
+     * The source that answered, when it was not the one he chose. Empty on a normal reading, so
+     * the card only names a source when a fallback served.
+     */
+    val sourceName: String = ""
 )
 
 @Serializable

@@ -188,6 +188,59 @@ class WeatherRepository(
      */
     private var failureRecorded = false
 
+    /** How long a reading may sit at Loading before another attempt is allowed through. */
+    private val stuckLoadingMillis = 60 * 1000L
+
+    /**
+     * The reading, from the source he chose or, if that one will not answer, from the other
+     * keyless one.
+     *
+     * A card that stops updating because one service refuses him is worse than a card that says
+     * which service answered, so a failure falls back once and the reading carries the name of
+     * the source that served. What he chose stays his choice: the next attempt goes to it first.
+     */
+    private suspend fun fetchWithFallback(
+        chosen: WeatherProvider,
+        latitude: Double,
+        longitude: Double,
+        cityName: String,
+    ): WeatherData {
+        return try {
+            chosen.fetchWeather(latitude = latitude, longitude = longitude, cityName = cityName)
+        } catch (e: Exception) {
+            val fallback = fallbackProviderFor(chosen) ?: throw e
+            Log.e(
+                "WeatherRepository",
+                "${labelOf(chosen)} did not answer; trying ${labelOf(fallback)}",
+                e,
+            )
+            if (!failureRecorded) {
+                failureRecorded = true
+                CrashReporter.record("the weather refresh from ${labelOf(chosen)}", e)
+            }
+            fallback
+                .fetchWeather(latitude = latitude, longitude = longitude, cityName = cityName)
+                .copy(sourceName = labelOf(fallback))
+        }
+    }
+
+    private fun fallbackProviderFor(chosen: WeatherProvider): WeatherProvider? =
+        when (chosen) {
+            metNoProvider -> openMeteoProvider
+            openMeteoProvider -> metNoProvider
+            owmWeatherProvider -> openMeteoProvider
+            else -> null
+        }
+
+    /** What the card calls the source that answered. */
+    private fun labelOf(provider: WeatherProvider): String =
+        when (provider) {
+            metNoProvider -> "MET Norway"
+            openMeteoProvider -> "Open-Meteo"
+            owmWeatherProvider -> "OpenWeatherMap"
+            else -> ""
+        }
+
     private data class WeatherConfig(
         val enabled: Boolean,
         val provider: String,
@@ -209,7 +262,12 @@ class WeatherRepository(
         }
 
         val now = System.currentTimeMillis()
-        if (_weatherState.value is WeatherState.Loading) {
+        // A refresh that never finished used to leave the state at Loading, and the guard below
+        // then turned away every later attempt, taps included: the card went dead until the app
+        // was restarted. Loading now only holds the door while the attempt behind it is recent.
+        if (_weatherState.value is WeatherState.Loading &&
+            now - lastFetchAttemptTime < stuckLoadingMillis
+        ) {
             return
         }
 
@@ -302,7 +360,8 @@ class WeatherRepository(
                         }
                     }
 
-                    val weatherData = activeProvider.fetchWeather(
+                    val weatherData = fetchWithFallback(
+                        chosen = activeProvider,
                         latitude = lat,
                         longitude = lon,
                         cityName = resolvedCityName
@@ -315,7 +374,10 @@ class WeatherRepository(
                     Log.e("WeatherRepository", "Failed to fetch weather", e)
                     if (!failureRecorded) {
                         failureRecorded = true
-                        CrashReporter.record("the weather refresh", e)
+                        CrashReporter.record(
+                            "the weather refresh from ${labelOf(getActiveProvider())}",
+                            e,
+                        )
                     }
                     _weatherState.value = WeatherState.Error(e.localizedMessage ?: "Unknown error")
                 }

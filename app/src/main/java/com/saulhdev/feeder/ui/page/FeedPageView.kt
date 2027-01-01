@@ -98,9 +98,6 @@ private val PRAYER_LABELS =
 /** How many sources a pull refreshes: the ones behind the stories in front of him. */
 private const val PULL_SOURCE_LIMIT = 24
 
-/** The most of the screen the weather card may take before its own content scrolls. */
-private const val WEATHER_CARD_MAX_SCREEN_SHARE = 0.55f
-
 /** How often the card asks for a new reading while the page is on screen. */
 private const val WEATHER_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
 
@@ -755,21 +752,27 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
             return
         }
         ageView.visibility = View.VISIBLE
+        val age =
+            weatherAgeText(
+                (System.currentTimeMillis() - weather.lastUpdatedMillis).coerceAtLeast(0L)
+            )
         ageView.text =
-            if (weatherRefreshFailed) {
-                context.getString(R.string.weather_refresh_failed)
-            } else {
-                weatherAgeText(
-                    (System.currentTimeMillis() - weather.lastUpdatedMillis).coerceAtLeast(0L)
-                )
+            when {
+                // A failed attempt keeps the reading, so it has to say how old what he is looking
+                // at is: a card that only says it could not refresh hides the thing that matters.
+                weatherRefreshFailed -> context.getString(R.string.weather_refresh_failed, age)
+                // The reading came from the other source because his own would not answer: name
+                // it, so a fallback is never passed off as his choice.
+                weather.sourceName.isNotBlank() ->
+                    context.getString(R.string.weather_from_source, weather.sourceName, age)
+                else -> age
             }
-        capWeatherCard()
     }
 
     /**
-     * "Updated just now", "Updated 12 min ago", "Updated 3 h ago", "Updated 2 d ago", and the same
-     * in Arabic, which needs a different word for the count: one, two, three to ten, and eleven
-     * and up all take a different form, so these are plurals rather than strings.
+     * "Just now", "12 min ago", "3 h ago", "2 d ago", and the same in Arabic, which needs a
+     * different word for the count: one, two, three to ten, and eleven and up all take a different
+     * form, so these are plurals rather than strings.
      */
     private fun weatherAgeText(ageMillis: Long): String {
         val minutes = ageMillis / 60_000L
@@ -834,7 +837,6 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
             for (index in 0 until row.childCount) {
                 bindPrayerColumn(row.getChildAt(index), null, false)
             }
-            capWeatherCard()
             return
         }
         val day = next.today
@@ -856,31 +858,6 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
                 context.getString(next.labelRes),
                 clock(next.atMillis),
             )
-        capWeatherCard()
-    }
-
-    /**
-     * Keeps the card to a share of the screen and lets its own content scroll inside that.
-     *
-     * At his font size the card can grow taller than the page, and a card that pushes the stories
-     * off the screen is worse than one that scrolls. The height is set to what the content needs
-     * or to the cap, whichever is smaller, so the card only scrolls when it has to.
-     */
-    private fun capWeatherCard() {
-        val scroll = findViewById<View>(R.id.weather_scroll) as? ViewGroup ?: return
-        val content = scroll.getChildAt(0) ?: return
-        val cap = (resources.displayMetrics.heightPixels * WEATHER_CARD_MAX_SCREEN_SHARE).toInt()
-        scroll.post {
-            val natural = content.measuredHeight
-            if (natural > 0) {
-                val wanted = natural.coerceAtMost(cap)
-                val params = scroll.layoutParams
-                if (params != null && params.height != wanted) {
-                    params.height = wanted
-                    scroll.layoutParams = params
-                }
-            }
-        }
     }
 
     /** One prayer in the row: its time, in the accent colour when it is the one coming next. */
