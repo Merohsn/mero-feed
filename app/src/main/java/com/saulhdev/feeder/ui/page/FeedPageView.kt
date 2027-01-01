@@ -218,6 +218,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         initList()
         initWeather()
         initInsets()
+        initHeaderPlacement()
 
         pageScope.launch {
             viewModel.articleListState.collect { state ->
@@ -403,6 +404,67 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
                 override fun onViewDetachedFromWindow(v: View) {}
             }
         )
+    }
+
+    /**
+     * Puts the list exactly under the header, measured rather than assumed.
+     *
+     * The bar's height and the list's top disagreed on his phone: the list was placed under the
+     * search bar, so the weather card was drawn across it. Every number here comes from views that
+     * are laid out: the header's own content, the bar's padding, and the gap between the bar's
+     * bottom and the list's top. The bar is given exactly the height of what it holds, and any gap
+     * left over is applied to the list. Both steps are idempotent, so a bigger system font, a
+     * rotation or a new inset is measured again instead of being remembered.
+     *
+     * This is why the first frame used to show the card over the search bar: the list was placed
+     * before the header's final height was known, and only a later layout (a refresh) put it
+     * right. Now the placement runs as soon as the header is laid out, and the card is only shown
+     * once that has happened.
+     */
+    private fun initHeaderPlacement() {
+        val appBar = findViewById<View>(R.id.app_bar)
+        val content = findViewById<View>(R.id.header_content)
+        if (appBar != null && content != null) {
+            val align =
+                View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> alignHeaderAndList() }
+            appBar.addOnLayoutChangeListener(align)
+            content.addOnLayoutChangeListener(align)
+        }
+        // The card is out of sight until the header has been placed, so no frame can show it drawn
+        // across the search bar. A card the weather switch has already hidden stays hidden.
+        weatherCardOrNull()?.let { if (it.visibility == View.VISIBLE) it.visibility = View.INVISIBLE }
+        post { alignHeaderAndList() }
+    }
+
+    /** The bar height the gap was last measured at: measured once per size, never per scroll. */
+    private var headerGapFor = -1
+
+    private fun alignHeaderAndList() {
+        val appBar = findViewById<View>(R.id.app_bar)
+        val content = findViewById<View>(R.id.header_content)
+        if (appBar == null || content == null) {
+            showWeatherCard()
+            return
+        }
+        val list = swipe()
+        val wanted = content.height + appBar.paddingTop + appBar.paddingBottom
+        if (wanted > 0 && appBar.height != wanted) {
+            appBar.updateLayoutParams { height = wanted }
+            return
+        }
+        if (headerGapFor != appBar.height) {
+            headerGapFor = appBar.height
+            val gap = appBar.bottom - list.top
+            val limit = (200 * resources.displayMetrics.density).toInt()
+            list.translationY = if (gap in -limit..limit) gap.toFloat() else 0f
+        }
+        showWeatherCard()
+    }
+
+    /** Undoes the wait-for-the-header invisibility, and leaves the weather switch's own hiding alone. */
+    private fun showWeatherCard() {
+        val card = weatherCardOrNull() ?: return
+        if (card.visibility == View.INVISIBLE) card.visibility = View.VISIBLE
     }
 
     fun destroy() {

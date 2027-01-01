@@ -42,7 +42,9 @@
             app:layout_scrollFlags="scroll|enterAlways"
             app:titleCollapseMode="fade">
 
+            <!-- The title row and the search bar, in one stack the code can measure. -->
             <LinearLayout
+                android:id="@+id/header_content"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
