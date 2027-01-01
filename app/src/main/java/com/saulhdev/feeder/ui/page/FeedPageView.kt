@@ -133,6 +133,16 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
 
     private lateinit var adapter: FeedAdapter
     private lateinit var recyclerView: RecyclerView
+
+    /**
+     * The weather card, as the first item of the feed rather than part of the app bar.
+     *
+     * It used to sit in the collapsing bar, where a drag that started on it moved nothing: the
+     * card covers most of the top of the page, so most drags start there, and the list under it
+     * never saw them. As a list item it scrolls up and away with the stories and a drag on it
+     * scrolls the feed, which is the rule he has stated twice.
+     */
+    private lateinit var weatherCard: View
     private lateinit var emptyState: View
     private lateinit var searchInput: EditText
     private lateinit var titleView: TextView
@@ -201,8 +211,8 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         pageTheme = themeForPrefs()
         initHeader()
         initSearchBar()
-        initWeather()
         initList()
+        initWeather()
         initInsets()
 
         pageScope.launch {
@@ -482,7 +492,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         }
         swipe().setColorSchemeColors(color(CardTheme.Colors.ACCENT_COLOR))
 
-        val weather = findViewById<View>(R.id.weather_card) ?: return
+        val weather = weatherCardOrNull() ?: return
         (weather as? MaterialCardView)?.let { card -> frameCard(card) }
         weather.findViewById<TextView>(R.id.weather_city_text)
             ?.setTextColor(color(CardTheme.Colors.TEXT_COLOR_PRIMARY))
@@ -586,7 +596,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
     }
 
     private fun initWeather() {
-        val weatherView = findViewById<View>(R.id.weather_card) ?: return
+        val weatherView = weatherCard
 
         pageScope.launch {
             prefs.weatherProvider.get().collect { enabled ->
@@ -744,7 +754,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
      * so without him having to guess.
      */
     private fun renderWeatherAge() {
-        val view = findViewById<View>(R.id.weather_card) ?: return
+        val view = weatherCardOrNull() ?: return
         val ageView = view.findViewById<TextView>(R.id.weather_updated_text) ?: return
         val weather = lastWeather
         if (weather == null) {
@@ -827,7 +837,7 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
      * card and the prayer screen can never disagree. Cheap enough to run on the minute.
      */
     private fun renderPrayerTimes() {
-        val weatherView = findViewById<View>(R.id.weather_card) ?: return
+        val weatherView = weatherCardOrNull() ?: return
         val row = weatherView.findViewById<LinearLayout>(R.id.weather_prayer_row) ?: return
         val nextView = weatherView.findViewById<TextView>(R.id.weather_prayer_next) ?: return
         val next = runCatching { prayerRepo.next() }.getOrNull()
@@ -859,6 +869,9 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
                 clock(next.atMillis),
             )
     }
+
+    /** The card, once it has been built. Null before that, and never after. */
+    private fun weatherCardOrNull(): View? = if (::weatherCard.isInitialized) weatherCard else null
 
     /** One prayer in the row: its time, in the accent colour when it is the one coming next. */
     private fun bindPrayerColumn(column: View, time: String?, next: Boolean) {
@@ -896,6 +909,12 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
 
         adapter = FeedAdapter()
         adapter.setTheme(pageTheme)
+        // Built here rather than by the adapter's first bind, so the card exists from the moment
+        // the page is put together: the weather code binds to it in the same construction.
+        weatherCard =
+            LayoutInflater.from(inflaterContext)
+                .inflate(R.layout.widget_weather_header, recyclerView, false)
+        adapter.headerView = weatherCard
         recyclerView.apply {
             layoutManager = LinearLayoutManagerWrapper(context, LinearLayoutManager.VERTICAL, false)
             adapter = this@FeedPageView.adapter
@@ -936,8 +955,9 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
      */
     private fun scrollUpAt(): Int {
         val density = resources.displayMetrics.density
-        val header = findViewById<View>(R.id.app_bar)?.height ?: 0
-        return (header + (64 * density).toInt()).coerceAtLeast((200 * density).toInt())
+        val bar = findViewById<View>(R.id.app_bar)?.height ?: 0
+        val card = weatherCardOrNull()?.height ?: 0
+        return (bar + card + (64 * density).toInt()).coerceAtLeast((200 * density).toInt())
     }
 
     /** Draws whichever list the page is showing, through the search the field holds. */
@@ -947,6 +967,13 @@ class FeedPageView(context: Context) : FrameLayout(context), KoinComponent {
         val shown = if (needle.isEmpty()) source else source.filter { it.matchesQuery(needle) }
         shownArticles = shown
         adapter.replace(shown)
-        emptyState.visibility = if (shown.isEmpty() && !syncing) View.VISIBLE else View.GONE
+        val empty = shown.isEmpty() && !syncing
+        emptyState.visibility = if (empty) View.VISIBLE else View.GONE
+        if (empty) {
+            // The card is the list's first row, so the message starts under it instead of on top
+            // of it. With no stories the list cannot scroll, so the one offset stays right.
+            emptyState.translationY = (weatherCardOrNull()?.height ?: 0).toFloat()
+            emptyState.post { emptyState.translationY = (weatherCardOrNull()?.height ?: 0).toFloat() }
+        }
     }
 }

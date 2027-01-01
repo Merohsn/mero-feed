@@ -51,10 +51,6 @@
 
                 <include layout="@layout/overlay_search_bar" />
 
-                <include
-                    android:id="@+id/weather_card"
-                    layout="@layout/widget_weather_header" />
-
             </LinearLayout>
         </com.google.android.material.appbar.CollapsingToolbarLayout>
     </com.google.android.material.appbar.AppBarLayout>

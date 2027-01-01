@@ -17,8 +17,9 @@
   -->
 
 <!-- The weather card. It carries the prayer times as well as the reading. The card is a plain
-     child of the app bar, so it rides up with the feed as he scrolls, which is his rule for the
-     cards; only the five prayer times scroll, sideways, when they do not fit. -->
+     row of the feed's own list, above the stories, so it scrolls up and away with them and a drag
+     that starts on it moves the feed, which is his rule for the cards; only the five prayer times
+     scroll, sideways, when they do not fit. -->
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
